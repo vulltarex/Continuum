@@ -1,7 +1,7 @@
 Construiește boilerplate-ul pentru un hackathon în acest repo. E doar un
 schelet, fără funcționalitate de produs: tema o aflăm mâine.
 
-Repo-ul conține deja AGENTS.md, CLAUDE.md, .claude/, .codex/, .github/,
+Repo-ul conține deja AGENTS.md, CLAUDE.md, .claude/, .codex/, .gemini/, .github/,
 .env.example, docs/, prompts/ și câteva fișiere din src/. NU le suprascrie:
 generează Next.js în jurul lor (de ex. create-next-app într-un folder
 temporar, apoi mută aici doar fișierele care lipsesc).
@@ -26,7 +26,7 @@ Creează:
 7. globals.css: paletă neutră, o variabilă --accent ușor de schimbat, fontul
    Inter prin next/font.
 8. Dacă lipsește vreunul dintre fișierele de mai jos (AGENTS.md, CLAUDE.md,
-   .claude/settings.json, .codex/config.toml, .env.example,
+   .claude/settings.json, .codex/config.toml, .gemini/settings.json, .env.example,
    .github/pull_request_template.md, docs/*, prompts/*, src/lib/types.ts,
    src/lib/server/ai.ts, src/lib/demo/cache.ts, src/data/ai-cache.json),
    creează-l cu conținutul exact. Creează și src/data/mocks/.gitkeep.

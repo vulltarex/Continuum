@@ -202,7 +202,7 @@ footer{color:var(--mute);font-size:14px}
       <dt>Pe scenă</dt><dd>Q&amp;A tehnic și demo-ul tehnic.</dd></dl></article>
     <article class="role"><h3>BE2</h3><p class="who">Integrări și AI</p><dl>
       <dt>Deține</dt><dd>Momentul AI: prompturi, model, cache. Integrări externe, date seed, modul demo.</dd>
-      <dt>Agent</dt><dd>Agentul din planul de €100, cu cel mai mare buget de uz. Plus task-uri paralele în cloud, care deschid PR-uri.</dd>
+      <dt>Agent</dt><dd>Gemini CLI (Google AI Ultra), cu cel mai mare buget de uz. Plus Jules pentru task-uri paralele în cloud, care deschid singure PR-uri.</dd>
       <dt>Pe scenă</dt><dd>Explică partea AI la demo-ul tehnic.</dd></dl></article>
     <article class="role"><h3>FE1</h3><p class="who">UI lead</p><dl>
       <dt>Deține</dt><dd>Layout, culori și font, paginile din wow flow, animațiile principale.</dd>
@@ -223,7 +223,7 @@ footer{color:var(--mute);font-size:14px}
   <div class="boot">
     <div>
       <p><b>BE1, diseară:</b> fișierele de mai jos sunt deja în repo. Deschide Claude Code în repo și cere-i să execute <code>prompts/00-bootstrap.md</code>: generează Next.js în jurul lor, verifică build-ul și face commit. Durează cam 20 de minute.</p>
-      <p>Dacă regulamentul nu permite cod scris înainte de start, puneți acum doar <code>docs/</code>, <code>prompts/</code> și configurările agenților, iar scheletul îl generați vineri la 17:30.</p>
+      <p>Regulamentul permite cod scris dinainte, deci vineri la 17:00 porniți cu scheletul gata, deployat și testat.</p>
     </div>
     <button type="button" id="copyall">Copiază pachetul complet</button>
   </div>
@@ -323,9 +323,9 @@ footer{color:var(--mute);font-size:14px}
       <li>Feature freeze duminică la 08:00. După aceea: doar bug-uri, date, texte, cache AI și video.</li>
     </ul></div>
     <div class="row"><div><h3>Agenți și usage</h3><p class="when">Ca limitele să țină 48 de ore</p></div><ul>
-      <li>Gândiți în chat, codați cu agentul. Ideile, pitch-ul și textele merg în claude.ai sau ChatGPT; agentul primește task-uri clare din <code>prompts/03</code>.</li>
+      <li>Gândiți în chat, codați cu agentul. Ideile, pitch-ul și textele merg în claude.ai, ChatGPT sau Gemini; agentul primește task-uri clare din <code>prompts/03</code>.</li>
       <li>Un task, o sesiune. Folosiți <code>/clear</code> între task-uri și numiți fișierele relevante în loc să-l lăsați să citească tot repo-ul.</li>
-      <li>Modelul mare pentru plan (plan mode), cel mediu pentru execuție. La Codex, reasoning „high” doar pentru planificare și debug greu.</li>
+      <li>Modelul mare pentru plan (plan mode), cel mediu pentru execuție. La Codex, reasoning „high” doar pentru planificare și debug greu. La Gemini CLI, Pro pentru plan și debug, Flash pentru task-uri simple (<code>/model</code>).</li>
       <li>Claude Pro numără ferestre de 5 ore de la primul mesaj. Porniți o sesiune la 17:00 și consumați fereastra înainte de somn, ca la trezire să aveți una nouă.</li>
       <li>Dacă agentul greșește de două ori la fel: oprește-l, <code>/clear</code>, reformulează cu un exemplu sau rezolvă de mână.</li>
       <li>Pentru UI, dați-i screenshot-ul referinței, nu descrieri lungi. Nu adăugați MCP-uri: fiecare consumă context.</li>
@@ -367,7 +367,7 @@ footer{color:var(--mute);font-size:14px}
       <thead><tr><th>Rol</th><th>Agent</th><th>Branch-uri</th><th>Folderele lui</th><th>Cine face merge la PR</th></tr></thead>
       <tbody>
         <tr><td>BE1</td><td>Claude Code</td><td><code>be1/…</code></td><td><code>src/app/api</code>, <code>src/lib/types.ts</code></td><td>BE2</td></tr>
-        <tr><td>BE2</td><td>Agentul planului de €100 + cloud</td><td><code>be2/…</code></td><td><code>src/lib/server</code>, <code>src/lib/demo</code>, <code>src/data</code></td><td>BE1</td></tr>
+        <tr><td>BE2</td><td>Gemini CLI + Jules</td><td><code>be2/…</code></td><td><code>src/lib/server</code>, <code>src/lib/demo</code>, <code>src/data</code></td><td>BE1</td></tr>
         <tr><td>FE1</td><td>Claude Code</td><td><code>fe1/…</code></td><td><code>src/app/(demo)</code>, <code>src/components</code></td><td>BE1</td></tr>
         <tr><td>FE2</td><td>Codex (Plus)</td><td><code>fe2/…</code></td><td><code>src/components</code> (doar componentele lui), <code>docs/PITCH.md</code></td><td>FE1</td></tr>
       </tbody></table></div></div>
@@ -377,7 +377,7 @@ footer{color:var(--mute);font-size:14px}
       <li>Agenții fac commit-uri mici doar pe branch-ul curent și rulează <code>pnpm lint</code> și <code>pnpm typecheck</code> înainte. Push-ul și PR-ul le face omul.</li>
       <li>Merge prin „Squash and merge”, apoi branch-ul se șterge. Verificați preview-ul Vercel din PR înainte de merge.</li>
       <li>Fișierele partajate (<code>types.ts</code>, <code>globals.css</code>, <code>package.json</code>) se modifică doar după un mesaj pe grup.</li>
-      <li>Task-urile pentru agentul din cloud trebuie să fie bine delimitate (un endpoint, o componentă). PR-ul lui primește review ca oricare altul.</li>
+      <li>Task-urile pentru Jules (agentul din cloud) trebuie să fie bine delimitate (un endpoint, o componentă). PR-ul lui primește review ca oricare altul.</li>
       <li>Cheile stau doar în <code>.env.local</code> și în Vercel, niciodată în git.</li>
     </ul></div>
     <div class="blk"><h3>Fluxul unui task</h3>
@@ -433,10 +433,11 @@ git push origin demo-final</pre></div></div>
 <div class="toast" id="toast" role="status"></div>
 
 <!-- Fișierele pentru repo -->
-<script type="text/plain" data-path="AGENTS.md" data-who="BE1" data-when="joi seara" data-desc="Sursa unică de reguli pentru toți agenții. Codex îl citește automat, iar Claude Code îl încarcă prin CLAUDE.md. Se încarcă în fiecare sesiune, deci trebuie ținut scurt.">
+<script type="text/plain" data-path="AGENTS.md" data-who="BE1" data-when="joi seara" data-desc="Sursa unică de reguli pentru toți agenții. Codex și Jules îl citesc automat, Gemini CLI îl încarcă prin .gemini/settings.json, iar Claude Code prin CLAUDE.md. Se încarcă în fiecare sesiune, deci trebuie ținut scurt.">
 # AGENTS.md: PoliHack v.20 (WebDev with AI)
 
-Citit automat de Codex; Claude Code îl încarcă prin CLAUDE.md. Ține-l scurt:
+Citit de Codex și Jules; Gemini CLI prin .gemini/settings.json; Claude Code
+prin CLAUDE.md. Ține-l scurt:
 fiecare rând costă context în fiecare sesiune.
 
 ## Ce construim
@@ -538,7 +539,7 @@ NU construim: login, conturi, setări, admin, profil, i18n, teste e2e, optimiză
 }
 </script>
 
-<script type="text/plain" data-path=".codex/config.toml" data-who="BE2, FE2" data-when="joi seara" data-desc="Setările Codex pentru proiect, direct în repo. Codex le aplică după ce marcați proiectul ca de încredere (trusted) la prima pornire. Efort mediu implicit, ca uzul să țină; sandbox cu acces la rețea, ca să poată rula pnpm.">
+<script type="text/plain" data-path=".codex/config.toml" data-who="FE2" data-when="joi seara" data-desc="Setările Codex pentru proiect, direct în repo. Codex le aplică după ce marcați proiectul ca de încredere (trusted) la prima pornire. Efort mediu implicit, ca uzul să țină; sandbox cu acces la rețea, ca să poată rula pnpm.">
 # Config Codex la nivel de proiect: se aplică după ce proiectul e marcat „trusted”
 
 # "medium" implicit; treci pe "high" doar pentru planificare sau debug greu
@@ -550,6 +551,14 @@ sandbox_mode = "workspace-write"
 
 [sandbox_workspace_write]
 network_access = true   # ca să poată rula pnpm install
+</script>
+
+<script type="text/plain" data-path=".gemini/settings.json" data-who="BE2" data-when="joi seara" data-desc="Gemini CLI citește implicit GEMINI.md. Setarea asta, pusă în repo, îl face să încarce AGENTS.md, ca toți agenții să urmeze aceleași reguli.">
+{
+  "context": {
+    "fileName": ["AGENTS.md"]
+  }
+}
 </script>
 
 <script type="text/plain" data-path=".env.example" data-who="BE2" data-when="joi seara" data-desc="Lista variabilelor de mediu, fără valori. Fiecare o copiază în .env.local (ignorat de git). Aceleași valori se pun și în Vercel.">
@@ -744,7 +753,7 @@ Status: todo · doing · review · done · tăiat
 |---|-----------------------------------|-------|-------------|-----------------|----------|--------|
 | 1 | Contract + mock-uri               | BE1   | Claude Code | be1/contract    | toți     | doing  |
 | 2 | Layout + pagina de start a demo-ului | FE1 | Claude Code | fe1/layout      | 1        | todo   |
-| 3 | Endpoint analiză AI cu cache      | BE2   | Codex       | be2/analiza-ai  | 2        | todo   |
+| 3 | Endpoint analiză AI cu cache      | BE2   | Gemini CLI  | be2/analiza-ai  | 2        | todo   |
 | 4 | Componenta de rezultat + animație | FE2   | Codex       | fe2/rezultat    | 3        | todo   |
 
 ## Tăiate și de ce
@@ -821,7 +830,7 @@ FE2: pitch. FE1: demo live. BE1 și BE2: întrebări tehnice.
 Construiește boilerplate-ul pentru un hackathon în acest repo. E doar un
 schelet, fără funcționalitate de produs: tema o aflăm mâine.
 
-Repo-ul conține deja AGENTS.md, CLAUDE.md, .claude/, .codex/, .github/,
+Repo-ul conține deja AGENTS.md, CLAUDE.md, .claude/, .codex/, .gemini/, .github/,
 .env.example, docs/, prompts/ și câteva fișiere din src/. NU le suprascrie:
 generează Next.js în jurul lor (de ex. create-next-app într-un folder
 temporar, apoi mută aici doar fișierele care lipsesc).
@@ -846,7 +855,7 @@ Creează:
 7. globals.css: paletă neutră, o variabilă --accent ușor de schimbat, fontul
    Inter prin next/font.
 8. Dacă lipsește vreunul dintre fișierele de mai jos (AGENTS.md, CLAUDE.md,
-   .claude/settings.json, .codex/config.toml, .env.example,
+   .claude/settings.json, .codex/config.toml, .gemini/settings.json, .env.example,
    .github/pull_request_template.md, docs/*, prompts/*, src/lib/types.ts,
    src/lib/server/ai.ts, src/lib/demo/cache.ts, src/data/ai-cache.json),
    creează-l cu conținutul exact. Creează și src/data/mocks/.gitkeep.
@@ -1017,7 +1026,7 @@ for(const p of document.querySelectorAll('pre[data-copy]')){const b=document.cre
 const groups=[
   ['Toți','joi seara',[
     'La networking: aflați cine jurizează WebDev with AI, ce provocări au partenerii și ce premii speciale există.',
-    'Citiți regulamentul: e permis cod scris înainte de start? Ce se predă (repo, link, video, deck)? Cât durează pitch-ul?',
+    'Citiți regulamentul: ce se predă (repo, link, video, deck) și cât durează pitch-ul?',
     'Instalat: Node LTS, pnpm (<code>corepack enable</code>), git, GitHub CLI (<code>gh auth login</code>), VS Code.',
     'Agentul vostru instalat, logat pe contul propriu și testat cu un prompt mic în repo.',
     'Invitația în org-ul GitHub acceptată, repo clonat, <code>pnpm install</code> și <code>pnpm dev</code> pornesc.',
@@ -1036,7 +1045,7 @@ const groups=[
     'Cheie Gemini din AI Studio, pusă în <code>.env.local</code> și în Vercel; <code>/playground</code> răspunde live.',
     'Fallback-ul verificat: cu <code>DEMO_MODE=1</code>, <code>/playground</code> răspunde din cache.',
     'Listă de API-uri și dataset-uri publice utile (open data, hărți, vreme, transport) salvată în <code>docs/</code>.',
-    'Agentul din cloud conectat la repo și testat cu un task mic care deschide un PR.'
+    'Gemini CLI logat cu contul Ultra; Jules conectat la repo-ul GitHub și testat cu un task mic care deschide un PR.'
   ]],
   ['FE1','UI lead',[
     'Paleta și fontul din <code>globals.css</code> alese, 3–4 componente shadcn testate pe o pagină.',

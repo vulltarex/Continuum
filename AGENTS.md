@@ -1,6 +1,7 @@
 # AGENTS.md: PoliHack v.20 (WebDev with AI)
 
-Citit automat de Codex; Claude Code îl încarcă prin CLAUDE.md. Ține-l scurt:
+Citit de Codex și Jules; Gemini CLI prin .gemini/settings.json; Claude Code
+prin CLAUDE.md. Ține-l scurt:
 fiecare rând costă context în fiecare sesiune.
 
 ## Ce construim
