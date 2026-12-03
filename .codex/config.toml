@@ -1,0 +1,11 @@
+# Config Codex la nivel de proiect: se aplică după ce proiectul e marcat „trusted”
+
+# "medium" implicit; treci pe "high" doar pentru planificare sau debug greu
+model_reasoning_effort = "medium"
+
+# cere aprobare pentru comenzi riscante, scrie liber în folderul proiectului
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+network_access = true   # ca să poată rula pnpm install
