@@ -44,7 +44,6 @@ separate. Regulile complete sunt în [AGENTS.md](AGENTS.md).
 | Ideea, capabilități, protocoale | docs/IDEA.md                      |
 | Decizii pentru toată echipa | docs/DECISIONS.md (doar append)       |
 | Task-uri, progres, întrebări, handoff | GitHub Issues + comentarii prefixate `[agent]` |
-| Sfaturi de la cineva cu experiență | docs/SFATURI.md                |
 
 ## Setup pentru fiecare om
 - `brew install gh && gh auth login`: agenții citesc și comentează issue-urile prin `gh`.
