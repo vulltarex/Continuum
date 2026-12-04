@@ -7,15 +7,17 @@ puțin 2 protocoale din AG-UI / A2UI / A2A / MCP Apps).
 ## Echipa și agenții
 Patru oameni lucrează în paralel, fiecare cu agentul lui.
 
-| Agent      | Plan           | Folosit pentru                                                    |
-|------------|----------------|-------------------------------------------------------------------|
-| `claude-1` | Claude Code Pro | implementare, în special UI (Opus 5.5, effort medium)            |
-| `claude-2` | Claude Code Pro | implementare, în special UI (Opus 5.5, effort medium)            |
-| `codex`    | Codex Plus     | implementare, în special backend și integrarea agenților/protocoalelor |
-| `gemini`   | Gemini Ultra   | research, market, arhitectură, issue-uri, handoff-uri, pitch     |
+| Agent         | Plan            | Folosit pentru                                                   |
+|---------------|-----------------|------------------------------------------------------------------|
+| `claude-1`    | Claude Code Pro | implementare, în special UI (Opus 5.5, effort medium)            |
+| `claude-2`    | Claude Code Pro | implementare, în special UI (Opus 5.5, effort medium)            |
+| `codex`       | Codex Plus      | implementare, în special backend și integrarea agenților/protocoalelor |
+| `antigravity` | Gemini Ultra    | implementare, plus arhitectură și scrierea issue-urilor          |
+| Gemini web    | Gemini Ultra    | market research, concurență, pitch (în afara repo-ului)          |
 
-Gemini are usage separat în Antigravity și în Gemini web: îl folosim pentru
-research și pitch fără să consume din bugetul de implementare.
+Gemini web și Antigravity au usage separat, așa că research-ul și pitch-ul nu
+consumă din bugetul de implementare. Gemini web nu vede repo-ul: concluziile
+lui ajung în docs/IDEA.md doar dacă le copiază cineva acolo.
 
 ## Workflow
 1. **Ideea:** research tehnic și de piață, concurență. Validare cu mentorii și
@@ -39,7 +41,7 @@ separate. Regulile complete sunt în [AGENTS.md](AGENTS.md).
 
 | Ce                         | Unde                                   |
 |----------------------------|----------------------------------------|
-| Instrucțiuni comune        | AGENTS.md (Codex nativ, Claude prin CLAUDE.md, Gemini prin GEMINI.md) |
+| Instrucțiuni comune        | AGENTS.md (Codex și Antigravity nativ, Claude prin CLAUDE.md) |
 | Cerința                    | docs/CHALLENGE.md                      |
 | Ideea, capabilități, protocoale | docs/IDEA.md                      |
 | Decizii pentru toată echipa | docs/DECISIONS.md (doar append)       |

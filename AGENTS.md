@@ -1,11 +1,11 @@
 # AGENTS.md: instrucțiuni comune pentru toți agenții
 
-Citit nativ de Codex. Claude Code îl citește prin CLAUDE.md, Gemini prin
-GEMINI.md. Ține-l scurt: fiecare rând costă context în fiecare sesiune.
+Citit nativ de Codex și Antigravity, de Claude Code prin CLAUDE.md. Ține-l scurt: fiecare rând costă context în fiecare sesiune.
 
 ## Situația
 Hackathon PoliHack v.20, categoria WebDev with AI. Patru oameni lucrează în
-paralel, fiecare cu agentul lui: `claude-1`, `claude-2`, `codex`, `gemini`.
+paralel, fiecare cu agentul lui: `claude-1`, `claude-2`, `codex`,
+`antigravity`. Toți patru implementează.
 Cerința: [docs/CHALLENGE.md](docs/CHALLENGE.md). Ideea: [docs/IDEA.md](docs/IDEA.md).
 
 ## Sursele comune de adevăr (citește-le la începutul fiecărei sesiuni)
@@ -37,4 +37,6 @@ Cerința: [docs/CHALLENGE.md](docs/CHALLENGE.md). Ideea: [docs/IDEA.md](docs/IDE
 7. UI-ul contează mai mult decât optimizarea: arată bine, animații subtile,
    optimizat pentru laptop și proiector 1280x720.
 8. Commit-uri mici: feat: / fix: / ui: / docs: / chore: + descriere scurtă.
-9. La final spui omului în 3 rânduri ce ai schimbat și cum se testează.
+9. Issue-uri noi: după .github/ISSUE_TEMPLATE/task.md, fiecare cu zona lui,
+   fără suprapuneri cu issue-urile deschise, ca să se poată lucra în paralel.
+10. La final spui omului în 3 rânduri ce ai schimbat și cum se testează.
