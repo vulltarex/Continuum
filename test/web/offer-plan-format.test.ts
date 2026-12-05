@@ -104,3 +104,80 @@ describe('#16 procurement form validation & launch payload', () => {
     expect(validateSourcingForm({ ...values, lotStepT: 0 }).lotStepT).toBeDefined();
   });
 });
+
+// ---------------------------------------------------------------------------
+// #50 Continuum decision-set UI logic
+// ---------------------------------------------------------------------------
+import type { DecisionCandidateDto, DecisionSetDto } from '@carbonclear/shared';
+import {
+  CANDIDATE_AVAILABILITY_LABELS,
+  COMPLIANCE_STATUS_LABELS,
+  PLAN_CATEGORY_LABELS,
+  candidateAvailability,
+  canApproveCandidate,
+  canConfirmFavoriteAlternative,
+} from '../../apps/web/src/components/offer-plan-format.js';
+
+const NOW = Date.parse('2026-12-05T12:05:00.000Z');
+const FUTURE = '2026-12-05T12:15:00.000Z';
+const PAST = '2026-12-05T12:00:00.000Z';
+const DS: Pick<DecisionSetDto, 'status' | 'complianceSnapshotHash'> = { status: 'OPEN', complianceSnapshotHash: 'snap-1' };
+
+function cand(over: Partial<DecisionCandidateDto> & { plan?: Partial<DecisionCandidateDto['plan']> } = {}): DecisionCandidateDto {
+  const { plan, ...rest } = over;
+  return {
+    candidateId: 'c1', decisionSetId: 'ds-1', revision: 1, planKey: 'B1+C2', categories: ['RECOMMENDED'], confirmationBindings: [],
+    offerTermsFingerprint: 'f', planHash: 'h', complianceSnapshotHash: 'snap-1', complianceStatus: 'PASS', requiredRole: 'Aprobator financiar',
+    expiresAt: FUTURE, executable: true,
+    plan: {
+      planKey: 'B1+C2', label: 'B1+C2', isBenchmark: false, exCbamCents: 0, cbamCents: 0, landedCostCents: 37700000, downtimeDays: 0, downtimeDayIndices: [],
+      downtimeCostCents: 0, economicCostCents: 37700000, netBenefitVsBenchmarkCents: null, minPreArrivalBufferT: 50, withinBudget: true, continuity: true,
+      confirmed: true, verdictTag: 'WINNER', dailyTimeline: [],
+      lines: [{ lineId: 'l1', offerId: 'o1', offerRevision: 2, supplierId: 'D', lotId: 'D-LOT', routeId: 'D1', qtyT: 300, etaDay: 5, deliveredPriceCentsPerT: 69000, estimatedCbamCentsPerT: 2500, lineExCbamCents: 0, lineCbamCents: 0, lineLandedCents: 0 }],
+      ...plan,
+    },
+    ...rest,
+  };
+}
+
+describe('#50 approvability & favorite confirmation', () => {
+  it('approves ONLY a confirmed, executable, within-budget, compliant, unexpired, current candidate', () => {
+    expect(canApproveCandidate(cand(), DS, NOW)).toBe(true);
+    expect(canApproveCandidate(cand({ complianceStatus: 'BLOCKED' }), DS, NOW)).toBe(false);
+    expect(canApproveCandidate(cand({ complianceStatus: 'EVIDENCE_REQUESTED' }), DS, NOW)).toBe(false);
+    expect(canApproveCandidate(cand({ executable: false, plan: { confirmed: false } }), DS, NOW)).toBe(false);
+    expect(canApproveCandidate(cand({ plan: { isBenchmark: true } }), DS, NOW)).toBe(false);
+    expect(canApproveCandidate(cand({ plan: { withinBudget: false } }), DS, NOW)).toBe(false);
+    expect(canApproveCandidate(cand({ expiresAt: PAST }), DS, NOW)).toBe(false);
+    expect(canApproveCandidate(cand({ complianceSnapshotHash: 'snap-old' }), DS, NOW)).toBe(false);
+    expect(canApproveCandidate(cand(), { ...DS, status: 'COMMITTED' }, NOW)).toBe(false);
+    expect(canApproveCandidate(null, DS, NOW)).toBe(false);
+  });
+
+  it('classifies availability in the same fail-closed order as the server', () => {
+    expect(candidateAvailability(cand({ complianceStatus: 'BLOCKED', plan: { withinBudget: false } }), DS, NOW)).toBe('BLOCKED');
+    expect(candidateAvailability(cand({ complianceStatus: 'REVIEW_REQUIRED' }), DS, NOW)).toBe('MISSING_EVIDENCE');
+    expect(candidateAvailability(cand({ plan: { withinBudget: false } }), DS, NOW)).toBe('OVER_BUDGET');
+    expect(candidateAvailability(cand({ executable: false }), DS, NOW)).toBe('INDICATIVE');
+    expect(candidateAvailability(cand({ expiresAt: PAST }), DS, NOW)).toBe('EXPIRED');
+    expect(candidateAvailability(cand(), DS, NOW)).toBe('APPROVABLE');
+  });
+
+  it('offers "Confirm favorite alternative" only for an eligible, compliant, within-budget indicative favorite', () => {
+    const indicative = cand({ executable: false, plan: { confirmed: false } });
+    expect(canConfirmFavoriteAlternative(indicative, DS, ['D'])).toBe(true);
+    expect(canConfirmFavoriteAlternative(indicative, DS, ['C'])).toBe(false);
+    expect(canConfirmFavoriteAlternative(cand(), DS, ['D'])).toBe(false);
+    expect(canConfirmFavoriteAlternative(cand({ executable: false, complianceStatus: 'BLOCKED' }), DS, ['D'])).toBe(false);
+    expect(canConfirmFavoriteAlternative(cand({ executable: false, plan: { withinBudget: false } }), DS, ['D'])).toBe(false);
+    expect(canConfirmFavoriteAlternative(indicative, { status: 'REJECTED' }, ['D'])).toBe(false);
+  });
+
+  it('has human-readable labels for every compliance status, category and availability (no SCREAMING_CASE)', () => {
+    for (const map of [COMPLIANCE_STATUS_LABELS, CANDIDATE_AVAILABILITY_LABELS]) {
+      for (const entry of Object.values(map)) expect(entry.label).not.toMatch(/^[A-Z_]+$/);
+    }
+    expect(Object.keys(COMPLIANCE_STATUS_LABELS).sort()).toEqual(['BLOCKED', 'EVIDENCE_REQUESTED', 'PASS', 'REVIEW_REQUIRED', 'STALE', 'UNRESOLVED']);
+    expect(Object.values(PLAN_CATEGORY_LABELS)).toEqual(['Recommended', 'Fastest recovery', 'Lowest purchase cost', 'Trusted alternative']);
+  });
+});
