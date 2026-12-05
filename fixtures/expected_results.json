@@ -1,0 +1,104 @@
+{
+  "_syntheticNotice": "CarbonClear V4 frozen arithmetic truth table (integer EUR cents).",
+  "benchmarkA": {
+    "exCbamCents": 33250000,
+    "cbamCents": 1250000,
+    "landedCostCents": 34500000,
+    "downtimeDays": 4,
+    "downtimeDayIndices": [2, 3, 4, 5],
+    "economicCostCents": 66500000
+  },
+  "preBargain": {
+    "plans": {
+      "B1+C1": {
+        "landedCostCents": 37750000,
+        "downtimeDays": 2,
+        "economicCostCents": 53750000,
+        "withinBudget": true,
+        "continuity": false
+      },
+      "B1+D1": {
+        "landedCostCents": 39100000,
+        "downtimeDays": 0,
+        "economicCostCents": 39100000,
+        "withinBudget": false,
+        "continuity": true
+      },
+      "B1+C2": {
+        "landedCostCents": 38500000,
+        "downtimeDays": 0,
+        "economicCostCents": 38500000,
+        "withinBudget": false,
+        "continuity": true
+      }
+    },
+    "affordableContinuityPlanCount": 0,
+    "internalMaxBPriceCentsPerTForB1C2": 83500
+  },
+  "postBargainB820": {
+    "plans": {
+      "B1+C1": {
+        "exCbamCents": 36200000,
+        "cbamCents": 750000,
+        "landedCostCents": 36950000,
+        "downtimeDays": 2,
+        "downtimeDayIndices": [6, 7],
+        "economicCostCents": 52950000,
+        "withinBudget": true,
+        "continuity": false
+      },
+      "B1+D1": {
+        "exCbamCents": 36350000,
+        "cbamCents": 1950000,
+        "landedCostCents": 38300000,
+        "downtimeDays": 0,
+        "downtimeDayIndices": [],
+        "economicCostCents": 38300000,
+        "withinBudget": false,
+        "continuity": true
+      },
+      "B1+C2": {
+        "exCbamCents": 36950000,
+        "cbamCents": 750000,
+        "landedCostCents": 37700000,
+        "downtimeDays": 0,
+        "downtimeDayIndices": [],
+        "economicCostCents": 37700000,
+        "withinBudget": true,
+        "continuity": true
+      },
+      "C2+D1_300_200": {
+        "exCbamCents": 33850000,
+        "cbamCents": 2050000,
+        "landedCostCents": 35900000,
+        "downtimeDays": 3,
+        "downtimeDayIndices": [2, 3, 4],
+        "economicCostCents": 59900000,
+        "withinBudget": true,
+        "continuity": false
+      }
+    },
+    "winnerPlanKey": "B1+C2",
+    "negotiatedSavingsCents": 800000,
+    "netEconomicBenefitVsACents": 28800000,
+    "exCbamAdvantageD1OverC2Cents": 600000,
+    "withCbamAdvantageC2OverD1Cents": 600000
+  },
+  "edgeCases": {
+    "budget370k": {
+      "budgetCents": 37000000,
+      "winnerPlanKey": "B1+C1",
+      "landedCostCents": 36950000,
+      "downtimeDays": 2,
+      "economicCostCents": 52950000,
+      "netBenefitVsACents": 13550000
+    },
+    "peerBMax150t": {
+      "continuityPlanCount": 0,
+      "bestFallbackPlanKey": "C1+D1_300_200",
+      "bestFallbackLandedCostCents": 35150000,
+      "bestFallbackDowntimeDays": 3,
+      "bestFallbackEconomicCostCents": 59150000
+    }
+  }
+}

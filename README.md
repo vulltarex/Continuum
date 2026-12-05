@@ -1,53 +1,117 @@
-# PoliHack v.20: WebDev with AI
+# CarbonClear — Autonomous Supply Chain Recovery & Carbon-Aware Procurement
 
-Cerința hackathonului: **[docs/CHALLENGE.md](docs/CHALLENGE.md)**
-(o aplicație web agent-native, cu agenți care execută acțiuni reale și cel
-puțin 2 protocoale din AG-UI / A2UI / A2A / MCP Apps).
+> **Keep factories running — within budget, including the cost of carbon.**
 
-## Echipa și agenții
-Patru oameni lucrează în paralel, fiecare cu agentul lui.
+Aplicație web agent-native dezvoltată pentru **PoliHack v.20: WebDev with AI** ([docs/CHALLENGE.md](docs/CHALLENGE.md)).
 
-| Agent      | Plan           | Folosit pentru                                                    |
-|------------|----------------|-------------------------------------------------------------------|
-| `claude-1` | Claude Code Pro | implementare, în special UI (Opus 5.5, effort medium)            |
-| `claude-2` | Claude Code Pro | implementare, în special UI (Opus 5.5, effort medium)            |
-| `codex`    | Codex Plus     | implementare, în special backend și integrarea agenților/protocoalelor |
-| `gemini`   | Gemini Ultra   | research, market, arhitectură, issue-uri, handoff-uri, pitch     |
+### Documente sursă de adevăr
+- **Specificația înghețată (V4):** [research/carbonclear_final_model_v4_pe_cerinta.md](research/carbonclear_final_model_v4_pe_cerinta.md)
+- **Idee, Purpose & Capability Mapping:** [docs/IDEA.md](docs/IDEA.md)
+- **Arhitectura sistemului:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **Plan de arhitectură & orchestrare paralelă:** [docs/ARCHITECTURE_AND_IMPLEMENTATION_PLAN.md](docs/ARCHITECTURE_AND_IMPLEMENTATION_PLAN.md)
+- **Protocoale (A2A v1.0 & AG-UI 1.0):** [docs/PROTOCOLS.md](docs/PROTOCOLS.md)
+- **Decizii echipă (append-only):** [docs/DECISIONS.md](docs/DECISIONS.md)
+- **Pitch & Live Demo (180s):** [docs/pitch/PITCH.md](docs/pitch/PITCH.md)
 
-Gemini are usage separat în Antigravity și în Gemini web: îl folosim pentru
-research și pitch fără să consume din bugetul de implementare.
+---
 
-## Workflow
-1. **Ideea:** research tehnic și de piață, concurență. Validare cu mentorii și
-   juriul (și cu oameni reali, dacă e timp). Rezultatul ajunge în docs/IDEA.md.
-2. **Planul:** după ce ideea e aprobată, se scriu issue-uri pentru toată
-   implementarea, fiecare asignat unui om după agentul și usage-ul lui.
-3. **Implementarea:** fiecare își ia issue-urile pe rând. Un om se ocupă de
-   pitch, market și business din momentul în care ideea e aleasă.
-4. **Demo → pitch.**
+## 1. Purpose
 
-## Lucrul în paralel fără conflicte
-- **Un issue = un om = un branch = un PR.** Fiecare issue are scrisă **zona**
-  (fișierele/folderele pe care le atinge). Două issue-uri deschise nu au zone
-  care se suprapun.
-- Cine depinde de ceva nefăcut lucrează pe un mock și nu așteaptă.
-- PR-urile sunt mici și intră des în main.
+### Problema
+O fabrică europeană care importă oțel laminat la cald (`CN 72083800`) este lovită simultan de două presiuni în 2026:
+1. **Perturbări industriale severe:** capacitatea siderurgică nominală a Ucrainei a scăzut cu **−81%** față de 2013 (42,5 → 8 Mt/an, Reuters, martie 2026). Când un furnizor pică, fabrica are adesea sub 48 de ore de stoc, iar fiecare zi de downtime costă zeci de mii de euro (`€80.000/zi` în scenariul de referință).
+2. **Costul real al carbonului (CBAM):** din 1 ianuarie 2026, regimul definitiv CBAM penalizează importurile fără emisii verificate, putând face ca un furnizor cu preț de bază mai mic să depășească bugetul total la vamă.
 
-## Coordonarea agenților
-Toți agenții citesc aceleași surse și comunică prin GitHub, nu prin chat-uri
-separate. Regulile complete sunt în [AGENTS.md](AGENTS.md).
+### Cum se rezolvă convențional
+Managerul de achiziții primește alerta pe e-mail/telefon, verifică stocul în ERP/Excel, sună manual furnizorii de rezervă, estimează separat transportul și taxa CBAM și negociază prin zeci de mesaje sub presiunea opririi liniei. Procesul durează zile, ducând la opriri de producție sau decizii suboptimale.
 
-| Ce                         | Unde                                   |
-|----------------------------|----------------------------------------|
-| Instrucțiuni comune        | AGENTS.md (Codex nativ, Claude prin CLAUDE.md, Gemini prin GEMINI.md) |
-| Cerința                    | docs/CHALLENGE.md                      |
-| Ideea, capabilități, protocoale | docs/IDEA.md                      |
-| Ce face fiecare protocol (AG-UI, A2UI, A2A, MCP Apps) | docs/PROTOCOLS.md |
-| Arhitectura-exemplu de la sponsori (client / ai-server / server) | docs/ARCHITECTURE.md |
-| Decizii pentru toată echipa | docs/DECISIONS.md (doar append)       |
-| Task-uri, progres, întrebări, handoff | GitHub Issues + comentarii prefixate `[agent]` |
+### Cum se rezolvă cu CarbonClear (Agent-Native)
+La primirea unei notificări text pe comanda activă (`PO #1042`, `500 t`), sistemul evaluează impactul asupra stocului, declanșează în paralel cereri de ofertă neangajante prin **A2A v1.0** către 3 furnizori independenți (`Peer B`, `Peer C`, `Peer D`), optimizează determinist combinațiile **furnizor–rută–cantitate–CBAM–stoc**, negociază autonom contraoferte sub un **Policy Gateway** anti-leak și transmite în timp real prin **AG-UI 1.0** un plan unic verificat spre aprobare umană (HITL), declanșând tranzacțional crearea celor 2 PO-uri locale în SQLite.
 
-## Setup pentru fiecare om
-- `brew install gh && gh auth login`: agenții citesc și comentează issue-urile prin `gh`.
-- Clonează repo-ul și pornește agentul din rădăcina lui, ca să-și încarce
-  instrucțiunile.
+---
+
+## 2. Capability Mapping (Roluri, Permisiuni și HITL)
+
+| Capabilitate | Cine o poate exercita | Achizitor (User) | Aprobator financiar (User) | Recovery Agent (LLM) | Negotiation Agent (LLM) | Supplier Peers B/C/D (A2A) | Limite & permisiuni |
+|---|---|---|---|---|---|---|---|
+| Definire buget maxim (`€380k`), stoc, consum și politică | **Doar User** | Editare (în limitele rolului) | Editare / aprobare plafon | Doar citire | Fără acces la plafonul brut | Fără acces | Agenții nu pot modifica pragurile financiare |
+| Confirmare eliberare / anulare PO inițial (`#1042`) | **Doar User** | Inițiază / încarcă dovada | Aprobă | Citește dovada | Fără acces | Confirmă doar disponibilitatea proprie | Agentul nu anulează niciodată un PO autonom |
+| Interpretare incident & declanșare recuperare | **Amândoi (User + Agent)** | Injectează alertă / poate opri rularea | Inspectează | Diagnostichează autonom alerta text | Fără acces direct | Fără acces | Alertă ambiguă → `NEEDS_CLARIFICATION` |
+| Evaluare rute, calcul CBAM, simulare stoc & optimizare | **Amândoi (User + Agent)** | Inspectează / testează scenarii | Inspectează | Invocă tool-urile deterministe | Primește shortlist-ul intern | Furnizează propriile oferte & rute | Calcule 100% deterministe (cenți întregi); datele private rămân interne |
+| Trimitere RFQ & negociere oferte neangajante (A2A) | **Amândoi (Agent execută, User controlează)** | Poate opri sau ajusta constrângerile | — | Declanșează Discovery paralel | Negociază contraoferte sub Policy Gateway | Răspund / contra-ofertează / refuză | Gateway strict: bugetul (`€380k`), downtime-ul (`€80k/zi`) și ofertele rivale nu ies în A2A |
+| Aprobare plan final & autorizare achiziție | **Doar User (HITL)** | Aprobă `≤ €200k` | Aprobă `> €200k` | Doar propune | Fără acces | Confirmă termenii proprii | Legată strict de `plan_id + revision + plan_hash + TTL 15 min` |
+| Creare / actualizare PO-uri locale & audit în SQLite (CRUD) | **Agent / Backend (condiționat de User)** | Declanșează prin aprobare | Declanșează prin aprobare | Marchează `AT_RISK` | Persistă oferte | Fără acces | Scriere tranzacțională și idempotentă **exclusiv** după aprobarea HITL |
+
+---
+
+## 3. Agent Execution, Arhitectură & Interoperabilitate
+
+```mermaid
+flowchart TD
+  E["Notificare text incident (PO #1042)"] --> O["Orchestrator + SQLite (6 tabele)"]
+  O --> R["Recovery Agent (LLM · 2 tool-uri)"]
+  R --> OPT["CBAM + Inventory + Plan Optimizer (determinist)"]
+  R --> G["Policy Gateway (Allowlist + Anti-Leak)"]
+  G <-->|"A2A v1.0 · Faza 1: Discovery paralel"| P["3 Procese Supplier Peers (B / C / D)"]
+  G --> OPT
+  OPT --> N["Negotiation Agent (LLM · 3 tool-uri)"]
+  N --> G
+  G <-->|"A2A v1.0 · Faza 2: Targeted Bargaining"| P
+  G --> V["Reoptimizare & Validare (oferte confirmate)"]
+  V --> O
+  O <-->|"AG-UI 1.0 SSE · Interrupt / Resume HITL"| U["Control Room UI (1280×720)"]
+```
+
+- **A2A v1.0 (`@a2a-js/sdk`):** graniță reală cross-organization între cumpărător (`apps/api` via `PolicyGateway`) și 3 servicii independente de furnizori (`apps/peers`: `:4101`, `:4102`, `:4103`), fiecare cu `/.well-known/agent-card.json` și `/a2a/jsonrpc` (`SendMessage`).
+- **AG-UI 1.0 (`@ag-ui/core`, `@ag-ui/encoder`, `@ag-ui/client`):** streaming live SSE (`POST /ag-ui/run`) pentru progresul agenților + *interrupt/resume* nativ pentru aprobarea HITL și restaurarea stării la refresh.
+- **MCP via MCP Apps (P1 condițional):** `apps/mcp-routes` (`:4200`) — integrat și revendicat doar după ce P0 trece 100% criteriile de acceptanță.
+
+---
+
+## 4. Structura proiectului & Workflow paralel (4 roluri fără suprapunere)
+
+```text
+├── fixtures/           # Fixture-uri sintetice V4 (buyer_fixture.json, expected_results.json, peers/peer_B|C|D.json) [Neon]
+├── tools/              # validate_fixture.py [verificat Claude 2] + dev-runner.mjs [Neon]
+├── packages/
+│   ├── shared/         # Contracte înghețate (types, validation, a2a-contracts, agui-contracts, ports) [Neon — Contract Owner]
+│   ├── optimizer/      # Motor determinist CBAM, stoc 0–11 zile, enumerare planuri, alocări confirmate, plafon intern [Claude 2]
+│   └── agents/         # 2 roluri LLM (RecoveryAgent, NegotiationAgent) + LlmClient live/replay [Neon]
+├── apps/
+│   ├── api/            # Express :4000, SQLite 6 tabele, AG-UI 1.0, RBAC, expiry [Claude 1] · PolicyGateway & RecoveryWorkflow [Neon]
+│   ├── peers/          # 3 procese A2A v1.0 independente (B :4101, C :4102, D :4103) [Neon]
+│   ├── web/            # Control Room React+Vite :5173 (1280×720) + AG-UI client & refresh recovery [Claude 1]
+│   └── mcp-routes/     # P1 condițional: MCP Apps route visualizer (doar după P0 freeze) [Claude 2]
+├── docs/pitch/         # Pitch 6 slide-uri, script 180s, demo narration, Q&A & validare business [Codex]
+└── test/               # Suite automate: a2a/agents [Neon], api [Claude 1], optimizer [Claude 2], e2e [Claude 2 + Neon]
+```
+
+### Echipa și agenții (Realocare operațională V4 — înlocuiește alocarea inițială din documentul V4 înghețat)
+| Agent | Plan | Rol & Bandă principală |
+|---|---|---|
+| `gemini` | Gemini 4 Neon Ultra | **Lead Engineer & Agentic Systems (Contract Owner):** `RecoveryAgent`, `NegotiationAgent`, `LlmClient` live/replay, A2A v1.0 (`@a2a-js/sdk`), 3 Supplier Peers (`B/C/D`), `PolicyGateway`, negociere în 2 faze, orchestrare workflow recuperare, integrare cross-component & `packages/shared` |
+| `claude-1` | Claude 1 Pro | **Full-Stack Engineer:** UI complet Control Room React `1280×720` (`apps/web`), client & server AG-UI 1.0 SSE + reconnect/refresh, Express HTTP API, SQLite 6 tabele & persistență, HITL tranzacțional idempotent, RBAC & expirare oferte |
+| `claude-2` | Claude 2 Pro | **Optimization & Reliability Engineer:** optimizator determinist (`packages/optimizer`), CBAM V4, simulare stoc zilnic, downtime/impact economic, alocări confirmate & fallback-uri, teste matematice de regresie, verificare independentă `validate_fixture.py`, validare E2E cu `gemini` *(P1 condițional: `apps/mcp-routes`)* |
+| `codex` | Codex Plus | **Business Intelligence & Pitch Lead:** research de piață & competiție, poziționare bazată pe dovezi, segmentare clienți, model de business & monetizare, pitch 6 slide-uri, script 180s & narațiune demo, pregătire Q&A juriu, verificare surse & review de valoare business *(fără ownership pe calea critică de cod)* |
+
+---
+
+## 5. Quickstart & Verificare
+
+```bash
+# 1. Validare matematică independentă a fixture-urilor V4 (zero dependențe externe)
+python tools/validate_fixture.py
+
+# 2. Instalare reproductibilă a dependențelor monorepo (Node >= 24.14, folosește package-lock.json)
+npm ci
+
+# 3. Opțional: copiază .env.example în .env (încărcat automat de tools/dev-runner.mjs)
+# 4. Pornire stack local (peers B/C/D + api :4000 + web :5173)
+npm run dev
+
+# 5. Verificare tipuri TypeScript & teste automate
+npm run typecheck
+npm test
+```
+
+> **Notă transparență demo:** Toate cifrele comerciale, rutele, ETA-urile și ratele CBAM (`€25/t` verificat simulat, `€65/t` implicit) sunt fixture-uri sintetice etichetate explicit ca atare în interfață.
