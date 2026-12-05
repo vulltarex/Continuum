@@ -15,6 +15,10 @@ CREATE TABLE IF NOT EXISTS requests (
   max_suppliers INTEGER NOT NULL DEFAULT 2,
   lot_step_t INTEGER NOT NULL DEFAULT 50,
   delivery_deadline_day INTEGER NOT NULL DEFAULT 8,
+  workflow_mode TEXT NOT NULL DEFAULT 'RECOVERY' CHECK (workflow_mode IN ('SOURCING', 'RECOVERY')),
+  destination_region TEXT NOT NULL DEFAULT 'EU-RO-Pitesti',
+  quote_ttl_seconds INTEGER NOT NULL DEFAULT 900,
+  achizitor_approval_limit_cents INTEGER NOT NULL DEFAULT 20000000,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -55,6 +59,7 @@ CREATE TABLE IF NOT EXISTS offers (
   revision INTEGER NOT NULL,
   min_t INTEGER NOT NULL,
   max_t INTEGER NOT NULL,
+  step_t INTEGER NOT NULL DEFAULT 50 CHECK (step_t > 0),
   confirmed_qty_t INTEGER,
   eta_day INTEGER NOT NULL,
   delivered_price_cents_per_t INTEGER NOT NULL,
@@ -71,6 +76,8 @@ CREATE TABLE IF NOT EXISTS offers (
   issued_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
   source_peer_url TEXT NOT NULL,
+  -- originMetadata & negotiationHistory persisted as JSON (no extra tables)
+  metadata_json TEXT NOT NULL DEFAULT '{}',
   CHECK (
     status != 'CONFIRMED' OR (
       confirmed_qty_t IS NOT NULL
@@ -88,7 +95,9 @@ CREATE TABLE IF NOT EXISTS recovery_plans (
   run_id TEXT NOT NULL UNIQUE,
   thread_id TEXT NOT NULL,
   request_id TEXT NOT NULL REFERENCES requests(id),
-  parent_order_id TEXT NOT NULL REFERENCES orders(id),
+  -- NULL for initial SOURCING runs; original PO id for disrupted-order RECOVERY runs
+  parent_order_id TEXT REFERENCES orders(id),
+  workflow_mode TEXT NOT NULL DEFAULT 'RECOVERY' CHECK (workflow_mode IN ('SOURCING', 'RECOVERY')),
   raw_notice TEXT NOT NULL,
   diagnosis_json TEXT,
   state TEXT NOT NULL CHECK (
@@ -104,9 +113,15 @@ CREATE TABLE IF NOT EXISTS recovery_plans (
   winning_plan_json TEXT,
   alternatives_json TEXT,
   metrics_json TEXT,
+  -- Canonical SHA-256 of the confirmed offer terms the winning plan was built on
+  offer_terms_fingerprint TEXT,
   expires_at TEXT,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  CHECK (
+    (workflow_mode = 'RECOVERY' AND parent_order_id IS NOT NULL)
+    OR (workflow_mode = 'SOURCING' AND parent_order_id IS NULL)
+  )
 );
 
 -- 5. Revision-bound HITL approval decisions with idempotency lock & operation fingerprint
@@ -139,6 +154,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_orders_parent_status ON orders(parent_order_id, status);
+CREATE INDEX IF NOT EXISTS idx_orders_request_sourcing ON orders(request_id, status) WHERE parent_order_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_offers_run_supplier ON offers(run_id, supplier_id, status);
 CREATE INDEX IF NOT EXISTS idx_plans_thread ON recovery_plans(thread_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_run ON audit_log(run_id, id ASC);
@@ -160,5 +176,27 @@ BEGIN
       WHERE id = NEW.parent_order_id
     )
     THEN RAISE(ABORT, 'CROSS_RUN_OVER_ALLOCATION: replacement orders exceed original PO quantity')
+  END;
+END;
+
+-- Cross-run database guard for initial SOURCING: cumulative local POs (parent_order_id IS NULL)
+-- for one request can never exceed requests.required_qty_t.
+CREATE TRIGGER IF NOT EXISTS trg_orders_prevent_sourcing_over_allocation
+BEFORE INSERT ON orders
+WHEN NEW.status = 'CREATED_LOCAL' AND NEW.parent_order_id IS NULL
+BEGIN
+  SELECT CASE
+    WHEN (
+      SELECT COALESCE(SUM(qty_t), 0)
+      FROM orders
+      WHERE request_id = NEW.request_id
+        AND parent_order_id IS NULL
+        AND status = 'CREATED_LOCAL'
+    ) + NEW.qty_t > (
+      SELECT required_qty_t
+      FROM requests
+      WHERE id = NEW.request_id
+    )
+    THEN RAISE(ABORT, 'SOURCING_OVER_ALLOCATION: local sourcing orders exceed requested quantity')
   END;
 END;
