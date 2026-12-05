@@ -1,4 +1,24 @@
+import type { AgentRuntimePort } from '@carbonclear/shared';
+import type { LlmClient } from './llm-client.js';
+import { runNegotiationAgent } from './negotiation-agent.js';
+import { runRecoveryAgent } from './recovery-agent.js';
+
 export * from './llm-client.js';
 export * from './prompts.js';
 export * from './recovery-agent.js';
 export * from './negotiation-agent.js';
+
+/**
+ * Creates the frozen 2-role AgentRuntimePort (RecoveryAgent + NegotiationAgent)
+ * backed by the provided LIVE or REPLAY LlmClient.
+ */
+export function createAgentRuntime(llm: LlmClient): AgentRuntimePort {
+  return {
+    diagnoseIncident(input) {
+      return runRecoveryAgent(llm, input);
+    },
+    runBargaining(input) {
+      return runNegotiationAgent(llm, input);
+    },
+  };
+}
