@@ -13,6 +13,7 @@ import {
   createSupplierProfileStore,
   deterministicOptimizer,
   loadSupplierProfiles,
+  type EurLexSummarizeInput,
 } from '@carbonclear/optimizer';
 import type {
   BenchmarkOffer,
@@ -56,6 +57,8 @@ export interface ApiDeps {
   applyLocalScenario?: (patch: { peerBMaxT?: number | null; scenarioId?: DemoScenarioId }) => void;
   resetLocalScenario?: () => void;
   fetchImpl?: typeof fetch;
+  eurLexFeedUrl?: string;
+  summarizeEurLex?: (input: EurLexSummarizeInput) => Promise<{ text: string; mode: 'LIVE' | 'REPLAY' }>;
   now?: () => Date;
 }
 
@@ -83,6 +86,8 @@ export function createApiApp(deps: ApiDeps): Express {
     ...(deps.applyLocalScenario ? { applyLocalScenario: deps.applyLocalScenario } : {}),
     ...(deps.resetLocalScenario ? { resetLocalScenario: deps.resetLocalScenario } : {}),
     ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
+    ...(deps.eurLexFeedUrl ? { eurLexFeedUrl: deps.eurLexFeedUrl } : {}),
+    ...(deps.summarizeEurLex ? { summarizeEurLex: deps.summarizeEurLex } : {}),
     ...(deps.now ? { now: deps.now } : {}),
   });
 
@@ -168,6 +173,7 @@ export function createDefaultDeps(env: NodeJS.ProcessEnv = process.env): ApiDeps
     llmMode: llm.mode,
     assistant,
     peerUrls,
+    ...(llm.mode === 'LIVE' ? { summarizeEurLex: (input: EurLexSummarizeInput) => llm.generateText(input) } : {}),
     ...(corsOrigin ? { corsOrigin } : {}),
     applyLocalScenario: (patch) => {
       if (patch.scenarioId) {

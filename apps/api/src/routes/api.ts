@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Express, Request, Response } from 'express';
 import { z } from 'zod';
+import { checkEurLexRssUpdates, type EurLexSummarizeInput } from '@carbonclear/optimizer';
 import type { ContextualAssistantPort, DemoScenarioId, PersistencePort, RecoveryWorkflowPort, SupplierId } from '@carbonclear/shared';
 import { simulateQuoteExpiryInDb } from '../orchestrator/expiry.js';
 import {
   buildSourcingRequest,
+  catalogMetadata,
   loadSourcingFixture,
   loadSupplierProfiles,
   resetToSeededRecoveryState,
@@ -34,6 +36,8 @@ export interface ApiRouteDeps {
   applyLocalScenario?: (patch: { peerBMaxT?: number | null; scenarioId?: DemoScenarioId }) => void;
   resetLocalScenario?: () => void;
   fetchImpl?: typeof fetch;
+  eurLexFeedUrl?: string;
+  summarizeEurLex?: (input: EurLexSummarizeInput) => Promise<{ text: string; mode: 'LIVE' | 'REPLAY' }>;
   now?: () => Date;
 }
 
@@ -93,6 +97,7 @@ const ConfirmCandidateSchema = z.object({
   actorRole: z.enum(['Achizitor', 'Aprobator financiar']).optional(),
 });
 const RegulatoryReplaySchema = z.object({ threadId: z.string().min(1).max(200), updateId: z.string().min(1).max(128).optional() });
+const EurLexCheckSchema = z.object({ threadId: z.string().min(1).max(200).optional() });
 const ThreadParamSchema = z.object({ threadId: z.string().min(1).max(200) });
 
 const AssistantAskSchema = z.object({
@@ -403,6 +408,51 @@ export function registerApiRoutes(app: Express, deps: ApiRouteDeps): void {
         peerUrls: deps.peerUrls,
       });
       res.json({ state: result.state, status: result.status, summary: result.summary, simulated: true });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  // Manual on-demand EUR-Lex OJ-L RSS check (#52): bounded timeout, read-only, automatic local-catalog fallback.
+  app.post('/api/compliance/check-eurlex-updates', async (req: Request, res: Response) => {
+    const body = EurLexCheckSchema.safeParse(req.body ?? {});
+    if (!body.success) return sendValidationError(res, body.error.issues);
+    try {
+      const result = await checkEurLexRssUpdates({
+        fetchImpl,
+        ...(deps.eurLexFeedUrl ? { feedUrl: deps.eurLexFeedUrl } : {}),
+        ...(deps.now ? { now: deps.now } : {}),
+        catalogMetadata: catalogMetadata(),
+        ...(deps.summarizeEurLex ? { summarize: deps.summarizeEurLex } : {}),
+      });
+      const snapshot = body.data.threadId
+        ? (() => {
+            try {
+              return deps.repository.buildUiStateSnapshot(body.data.threadId);
+            } catch {
+              return null;
+            }
+          })()
+        : null;
+      deps.repository.appendAuditLog({
+        runId: snapshot?.runId ?? 'compliance',
+        planId: snapshot?.planId ?? null,
+        actorType: 'user',
+        actorId: 'demo-operator',
+        eventType: 'EURLEX_RSS_CHECK',
+        summary: result.summary,
+        redactedPayload: {
+          sourceMode: result.sourceMode,
+          checkedAt: result.checkedAt,
+          feedUrl: result.feedUrl,
+          totalItemsScanned: result.totalItemsScanned,
+          deduplicatedCount: result.deduplicatedCount,
+          relevantCount: result.relevantCount,
+          autoRulesCreated: result.autoRulesCreated,
+          ...(result.fallbackReason ? { fallbackReason: result.fallbackReason } : {}),
+        },
+      });
+      res.json(result);
     } catch (err) {
       sendDomainError(res, err);
     }
