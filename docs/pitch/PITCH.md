@@ -21,7 +21,7 @@
 ## Q&A Live Proof Switches (`Q&A Controls ▾`)
 
 1. **Budget Cut to `€370,000`:** Re-run proves system does **not** crash or falsely emit `NO_FEASIBLE_PLAN` — automatically selects **`B+C1`** (`€369,500`, 2 days downtime, `€529,500` economic — still `€135,500` better than `A`).
-2. **`B max = 150 t`:** Proves optimizer enforces `≤ 2` suppliers & `500 t` exact — cleanly reports zero continuity plans and surfaces `C2+D1` (`€359,000`, 3 days downtime) as fallback.
+2. **`B max = 150 t`:** Proves optimizer enforces `≤ 2` suppliers & `500 t` exact — cleanly reports zero continuity plans and surfaces `C1+D1` (`€351,500`, 3 days downtime) as fallback.
 3. **`Simulate Quote Expiry`:** Single 15-min TTL path invalidates pending approval and forces fresh re-discovery.
 4. **`Audit / Leak Proof Drawer`:** Shows exact outbound A2A JSON sent to Peers B/C/D — zero occurrences of `€380,000` budget, `€80,000/day` downtime, `€835/t` internal ceiling, or rival quotes.
 5. **Ambiguous Notice Preset:** Shows `RecoveryAgent` entering `NEEDS_CLARIFICATION` with zero A2A calls — never double-orders on a rumor.

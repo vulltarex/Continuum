@@ -476,11 +476,11 @@ All calculations use **integer EUR cents** and discrete `50 t` lots. Zero LLM in
 | **B + C1** (200t B1 Day 1 + 300t C1 Day 8) | €377,500 | **€369,500** | €7,500 | €362,000 | **2** (Days 6–7) | **€529,500** | Eliminated by **joint route optimization** *(wins fallback at €370k budget)* |
 | **B + D1** (200t B1 Day 1 + 300t D1 Day 5) | €391,000 | **€383,000** *(> €380k)* | **€19,500** | **€363,500** | **0** | **€383,000** | Eliminated by **CBAM + €380k budget cap** *(ex-CBAM flips rank vs C2 by €6,000!)* |
 | **B + C2** (200t B1 Day 1 + 300t C2 Day 5) | €385,000 *(> €380k)* | **€377,000** *(≤ €380k)* | **€7,500** | **€369,500** | **0** *(50t Day-5 buffer)* | **€377,000** | **WINNER** · `-€8,000` via A2A · **`+€288,000` net benefit vs A** |
-| **C2 + D1** (300t C2 Day 5 + 200t D1 Day 5) | €359,000 | €359,000 | €20,500 | €338,500 | **3** (Days 2–4) | **€599,000** | Enumerated fallback *(wins if B max = 150t)* |
+| **C1 + D1** (300t C1 Day 8 + 200t D1 Day 5) | €351,500 | €351,500 | €20,500 | €331,000 | **3** (Days 2–4) | **€591,500** | Enumerated fallback *(best fallback if B max = 150t; D1 bridges Days 5–7)* |
 
 ### Q&A Edge Cases (Automated & Live Verified)
 - **Budget Cut to `€370,000`:** `B+C2` (`€377,000`) exceeds budget even after negotiation; `B+C1` (`€369,500`, 2 days downtime, `€529,500` economic) is **€135,500 better than A** and is automatically selected as the best affordable fallback (with explicit `"Downtime Fallback (2 days)"` badge).
-- **`B max = 150 t`:** `150 + 300 = 450 t < 500 t`, so no 2-supplier plan using `B` reaches `500 t`. Zero continuity plans exist (`NO_CONTINUITY_PLAN_WITHIN_BUDGET`), and `C2+D1` (`300t + 200t`, `€359,000`, 3 days downtime, `€599,000` economic) surfaces cleanly as the best valid fallback.
+- **`B max = 150 t`:** `150 + 300 = 450 t < 500 t`, so no 2-supplier plan using `B` reaches `500 t`. Zero continuity plans exist (`NO_CONTINUITY_PLAN_WITHIN_BUDGET`), and `C1+D1` (`300t C1 Day 8 + 200t D1 Day 5`, `€351,500`, 3 days downtime, `€591,500` economic) surfaces cleanly as the best valid fallback (since D1's 200 t bridges Days 5–7 until C1 arrives Day 8).
 
 ---
 
@@ -885,7 +885,7 @@ export interface UseCarbonClearRunReturn {
 | **2. Auto Discovery + Clarification Guardrail** | `npx vitest run test/agents/bargaining.test.ts` + `test/e2e/recovery-flow.test.ts` | Nominal notice triggers parallel A2A discovery with zero extra clicks; `ambiguousNotice` transitions to `NEEDS_CLARIFICATION` with 0 A2A calls. |
 | **3. Non-Hardcoded Multi-Peer Negotiation** | `npx vitest run test/agents/bargaining.test.ts` | C2/D1 accept counteroffer inquiries gracefully (`FIRM_QUOTE`/`REJECT`); B evaluates private floor (`€820/t` full `200 t` lot) without hardcoded price/peer in orchestrator. |
 | **4. Reference Arithmetic & V4 Truth Table** | `python tools/validate_fixture.py` + `npx vitest run test/optimizer/optimizer.test.ts` | `A`: `€665k` (4d); `B+C1`: `€369.5k` / `€529.5k` (2d); `B+D1`: `€383k` (0d, >`€380k`; ex-CBAM `€363.5k`); `B+C2`: `€385k → €377k` (0d, `-€8k`, `+€288k` vs `A`). Shared lot C (`300 t`) never doubled. |
-| **5. Q&A Edge Cases (`€370k`, `B=150t`)** | `npx vitest run test/optimizer/optimizer.test.ts test/e2e/recovery-flow.test.ts` | At `€370k`, `B+C1` (`€369.5k`, 2d downtime) is selected as valid fallback; at `B max = 150 t`, correctly reports zero 2-supplier continuity plans + `C2+D1` fallback. |
+| **5. Q&A Edge Cases (`€370k`, `B=150t`)** | `npx vitest run test/optimizer/optimizer.test.ts test/e2e/recovery-flow.test.ts` | At `€370k`, `B+C1` (`€369.5k`, 2d downtime) is selected as valid fallback; at `B max = 150 t`, correctly reports zero 2-supplier continuity plans + `C1+D1` (`€351.5k`, 3d downtime) fallback. |
 | **6. Outbound A2A Privacy / Zero Leak** | `npx vitest run test/a2a/privacy-leak.test.ts` | Fails build if `budget`, `380000`, `80000`, `83500`, `downtime`, or rival supplier quotes ever appear in outbound `SendMessage` payloads. |
 | **7. Expiry (15m TTL / Simulate) & Revision Lock** | `npx vitest run test/api/hitl-idempotency.test.ts` | `Simulate Quote Expiry` or changed offer price/revision rejects pending approval and triggers re-discovery/revalidation. |
 | **8. Idempotent HITL, RBAC & No PO Auto-Cancel** | `npx vitest run test/api/hitl-idempotency.test.ts test/e2e/recovery-flow.test.ts` | `Achizitor` blocked at `403` for `€377k`; `Aprobator financiar` writes exactly 2 local POs; retry & refresh preserve identical PO IDs; PO #1042 status is `RECOVERY_AUTHORIZED_LOCAL` (never deleted/cancelled). |
@@ -925,6 +925,6 @@ export interface UseCarbonClearRunReturn {
 
 ### Q&A Live Proof Switches (Ready in `Q&A Controls ▾`)
 1. **`Budget €370,000`** → Re-run shows automatic fallback to **`B+C1` (`€369,500`, 2 days downtime, `€135,500` better than A)** — never crashes.
-2. **`B max = 150 t`** → Cleanly reports zero 2-supplier continuity plans (`C2+D1` downtime fallback).
+2. **`B max = 150 t`** → Cleanly reports zero 2-supplier continuity plans (`C1+D1` `€351,500` / 3d downtime fallback).
 3. **`Simulate Quote Expiry`** → Pending approval rejects cleanly and transitions back to `DISCOVERY`.
 4. **`Audit / Leak Proof Drawer`** → Shows raw outbound A2A JSON payloads (`rfq.discovery`, `quote.counteroffer`), proving `€380k` budget and `€80k/day` downtime never left the buyer boundary.

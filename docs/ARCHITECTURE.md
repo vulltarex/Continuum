@@ -112,7 +112,7 @@ Schema completă este în [apps/api/src/db/schema.sql](../apps/api/src/db/schema
 | **B+C1** (200t D1 + 300t D8) | €377.500 | €369.500 | €7.500 | €362.000 | 2 zile (D6–D7) | €529.500 | Respins de **rută** *(fallback la €370k)* |
 | **B+D1** (200t D1 + 300t D5) | €391.000 | €383.000 *(>€380k)* | €19.500 | €363.500 | 0 zile | €383.000 | Respins de **CBAM + buget** *(flip €6k!)* |
 | **B+C2** (200t D1 + 300t D5) | €385.000 *(>€380k)* | **€377.000** | €7.500 | €369.500 | **0 zile** *(1d buffer)* | **€377.000** | **CÂȘTIGĂTOR** (`-€8k` A2A, `+€288k` vs A) |
-| **C2+D1** (300t D5 + 200t D5) | €359.000 | €359.000 | €20.500 | €338.500 | 3 zile (D2–D4) | €599.000 | Fallback enumerat *(câștigă la B max 150t)* |
+| **C1+D1** (300t D8 + 200t D5) | €351.500 | €351.500 | €20.500 | €331.000 | 3 zile (D2–D4) | €591.500 | Fallback enumerat *(câștigă la B max 150t)* |
 
 ---
 
