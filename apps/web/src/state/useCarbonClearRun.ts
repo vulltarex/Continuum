@@ -4,12 +4,15 @@ import type {
   AgentTimelineItem,
   CarbonClearUiState,
   ClarificationResumePayload,
+  DecisionCandidateDto,
   DemoRole,
+  DemoScenarioId,
   HitlResumePayload,
   PendingInterruptDto,
   RecoveryWorkflowState,
   RequestConfig,
   SourcingTriggerInput,
+  SupplierId,
   UseCarbonClearRunReturn,
 } from '@carbonclear/shared';
 
@@ -45,6 +48,14 @@ export const RUN_ERROR_MESSAGES: Record<string, string> = {
   DEADLINE_EXCEEDED: 'A supplier ETA is after the delivery deadline, so this plan cannot be approved.',
   LOT_STEP_VIOLATION: 'A quantity does not respect the lot size, so this plan cannot be approved.',
   PLAN_COST_MISMATCH: 'The plan cost no longer matches the confirmed supplier terms. Re-run to re-validate before approving.',
+  COMPLIANCE_BLOCKED: 'This plan is blocked by a compliance check (trade restriction or missing evidence) and cannot be approved.',
+  COMPLIANCE_STALE: 'Compliance changed (for example after a regulatory update). Review the refreshed plans before approving.',
+  CANDIDATE_NOT_EXECUTABLE: 'This plan is not approvable yet: it uses indicative quotes, is over budget or failed compliance.',
+  CANDIDATE_NOT_IN_DECISION_SET: 'That plan is no longer part of the current decision set. Refreshing.',
+  DECISION_SET_CLOSED: 'This decision is already closed (approved, rejected or superseded).',
+  DECISION_SET_MISMATCH: 'The decision set changed. Refresh to review the latest plans.',
+  CONFIRMATION_IN_FLIGHT: 'A confirmation is already in progress for this run.',
+  WORKFLOW_ACTION_UNSUPPORTED: 'This action is not available with the current workflow configuration.',
 };
 
 export interface RunError {
@@ -58,6 +69,14 @@ export type SourcingLaunchInput = SourcingTriggerInput &
 
 export interface UseCarbonClearRunExtras {
   triggerSourcing: (input: SourcingLaunchInput, actorRole: DemoRole) => Promise<void>;
+  /** Continuum decision actions (#49). All are server-authoritative and survive F5. */
+  selectCandidate: (candidateId: string) => Promise<void>;
+  toggleFavoriteSupplier: (supplierId: SupplierId) => Promise<void>;
+  setTrustedOnly: (trustedOnly: boolean) => Promise<void>;
+  confirmFavoriteAlternative: (candidateId: string) => Promise<void>;
+  triggerRegulatoryReplay: (updateId?: string) => Promise<void>;
+  setDemoScenario: (scenarioId: DemoScenarioId) => Promise<void>;
+  isConfirmingCandidate: boolean;
   threadId: string;
   actorRole: DemoRole;
   setActorRole: (role: DemoRole) => void;
@@ -88,8 +107,18 @@ export function actorIdForRole(role: DemoRole): string {
   return role === 'Aprobator financiar' ? 'demo-aprobator-financiar' : 'demo-achizitor';
 }
 
-export function buildIdempotencyKey(planId: string, revision: number, decision: 'APPROVED' | 'REJECTED', actorId: string): string {
-  return `hitl:${planId}:r${revision}:${decision}:${actorId}`;
+export function buildIdempotencyKey(planId: string, revision: number, decision: 'APPROVED' | 'REJECTED', actorId: string, candidateId?: string | null): string {
+  // Candidate-scoped keys: switching candidate or role never collides, an identical retry always replays.
+  return candidateId ? `hitl:${planId}:r${revision}:${candidateId}:${decision}:${actorId}` : `hitl:${planId}:r${revision}:${decision}:${actorId}`;
+}
+
+/** The executable candidate an approval binds to: the server-side selection, else the recommendation. */
+export function approvalCandidate(state: CarbonClearUiState | null): DecisionCandidateDto | null {
+  const ds = state?.decisionSet;
+  if (!ds) return null;
+  const executable = ds.candidates.filter((c) => c.executable);
+  const selectedId = state?.selectedCandidateId ?? ds.selectedCandidateId;
+  return executable.find((c) => c.candidateId === selectedId) ?? executable.find((c) => c.candidateId === ds.recommendedCandidateId) ?? null;
 }
 
 /** Extracts released tonnage ("500 t") and the signed release reference ("REL-…") from free text. */
@@ -183,7 +212,11 @@ export function useCarbonClearRun(): UseCarbonClearRun {
   const [view, setView] = useState<RunViewState>({ state: null, pendingInterrupt: null, runError: null });
   const [isStreaming, setIsStreaming] = useState(false);
   const [actorRole, setActorRole] = useState<DemoRole>('Achizitor');
+  const [isConfirmingCandidate, setIsConfirmingCandidate] = useState(false);
   const streamingRef = useRef(false);
+  const confirmingRef = useRef(false);
+  // Monotonic sequence: a slower, older response can never overwrite a newer selection or preference.
+  const requestSeqRef = useRef(0);
   const viewRef = useRef(view);
   viewRef.current = view;
 
@@ -289,14 +322,20 @@ export function useCarbonClearRun(): UseCarbonClearRun {
         return;
       }
       const actorId = actorIdForRole(actorRole);
+      const current = viewRef.current.state;
+      const candidate = approvalCandidate(current);
+      const ds = current?.decisionSet ?? null;
       const payload: HitlResumePayload = {
         decision,
-        idempotencyKey: buildIdempotencyKey(pending.planId, pending.revision, decision, actorId),
+        idempotencyKey: buildIdempotencyKey(pending.planId, current?.revision ?? pending.revision, decision, actorId, candidate?.candidateId),
         actorId,
         actorRole,
-        expectedRevision: pending.revision,
-        expectedPlanHash: pending.planHash,
+        expectedRevision: current?.revision ?? pending.revision,
+        expectedPlanHash: candidate?.planHash ?? pending.planHash,
         ...(reason ? { reason } : {}),
+        ...(ds && candidate
+          ? { decisionSetId: ds.decisionSetId, selectedCandidateId: candidate.candidateId, expectedComplianceSnapshotHash: ds.complianceSnapshotHash }
+          : {}),
       };
       await run(threadId, {
         resume: [{ interruptId: pending.id, status: 'resolved', payload }],
@@ -321,6 +360,114 @@ export function useCarbonClearRun(): UseCarbonClearRun {
       });
     },
     [actorRole, run, threadId],
+  );
+
+  /** Applies a REST state response only if no newer request has been issued since. */
+  const applyLatest = useCallback((seq: number, state: CarbonClearUiState | null | undefined) => {
+    if (seq !== requestSeqRef.current || !state) return;
+    setView((v) => ({ ...v, state, pendingInterrupt: state.pendingInterrupt }));
+  }, []);
+  const reportError = useCallback((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err);
+    const [code, ...rest] = message.split(': ');
+    setView((v) => ({ ...v, runError: { code: code ?? 'REQUEST_FAILED', message: rest.join(': ') || message } }));
+  }, []);
+
+  const selectCandidate = useCallback(
+    async (candidateId: string) => {
+      const current = viewRef.current.state;
+      const ds = current?.decisionSet;
+      if (!current || !ds || ds.status !== 'OPEN') return;
+      const seq = ++requestSeqRef.current;
+      try {
+        const res = await postJson<{ state: CarbonClearUiState }>(`/api/runs/${encodeURIComponent(threadId)}/select-candidate`, {
+          decisionSetId: ds.decisionSetId,
+          candidateId,
+          expectedRevision: current.revision,
+          actorId: actorIdForRole(actorRole),
+        });
+        applyLatest(seq, res.state);
+      } catch (err) {
+        reportError(err);
+        await refreshStateFor(threadId).catch(() => undefined);
+      }
+    },
+    [actorRole, applyLatest, refreshStateFor, reportError, threadId],
+  );
+
+  const savePreferences = useCallback(
+    async (patch: { favoriteSupplierIds?: SupplierId[]; trustedOnly?: boolean }) => {
+      const prefs = viewRef.current.state?.preferences ?? { favoriteSupplierIds: [], trustedOnly: false };
+      const next = { favoriteSupplierIds: patch.favoriteSupplierIds ?? prefs.favoriteSupplierIds, trustedOnly: patch.trustedOnly ?? prefs.trustedOnly ?? false };
+      // Optimistic, then reconciled with the server's deterministic re-rank (zero A2A, zero LLM).
+      setView((v) => (v.state ? { ...v, state: { ...v.state, preferences: next } } : v));
+      const seq = ++requestSeqRef.current;
+      try {
+        const res = await postJson<{ state: CarbonClearUiState | null }>('/api/preferences', { threadId, ...next });
+        applyLatest(seq, res.state);
+      } catch (err) {
+        reportError(err);
+        await refreshStateFor(threadId).catch(() => undefined);
+      }
+    },
+    [applyLatest, refreshStateFor, reportError, threadId],
+  );
+
+  const toggleFavoriteSupplier = useCallback(
+    async (supplierId: SupplierId) => {
+      const favorites = viewRef.current.state?.preferences?.favoriteSupplierIds ?? [];
+      await savePreferences({ favoriteSupplierIds: favorites.includes(supplierId) ? favorites.filter((id) => id !== supplierId) : [...favorites, supplierId] });
+    },
+    [savePreferences],
+  );
+
+  const setTrustedOnly = useCallback((trustedOnly: boolean) => savePreferences({ trustedOnly }), [savePreferences]);
+
+  const confirmFavoriteAlternative = useCallback(
+    async (candidateId: string) => {
+      const current = viewRef.current.state;
+      if (!current || confirmingRef.current) return;
+      confirmingRef.current = true;
+      setIsConfirmingCandidate(true);
+      const seq = ++requestSeqRef.current;
+      try {
+        const res = await postJson<{ state: CarbonClearUiState }>(`/api/runs/${encodeURIComponent(threadId)}/confirm-candidate`, {
+          candidateId,
+          expectedRevision: current.revision,
+          actorId: actorIdForRole(actorRole),
+          actorRole,
+        });
+        applyLatest(seq, res.state);
+      } catch (err) {
+        reportError(err);
+        await refreshStateFor(threadId).catch(() => undefined);
+      } finally {
+        confirmingRef.current = false;
+        setIsConfirmingCandidate(false);
+      }
+    },
+    [actorRole, applyLatest, refreshStateFor, reportError, threadId],
+  );
+
+  const triggerRegulatoryReplay = useCallback(
+    async (updateId?: string) => {
+      const seq = ++requestSeqRef.current;
+      try {
+        const res = await postJson<{ state: CarbonClearUiState }>('/api/dev/regulatory-replay', { threadId, ...(updateId ? { updateId } : {}) });
+        applyLatest(seq, res.state);
+      } catch (err) {
+        reportError(err);
+      }
+    },
+    [applyLatest, reportError, threadId],
+  );
+
+  const setDemoScenario = useCallback(
+    async (scenarioId: DemoScenarioId) => {
+      await postJson('/api/dev/scenario', { scenarioId });
+      await refreshStateFor(threadId).catch(() => undefined);
+    },
+    [refreshStateFor, threadId],
   );
 
   const startNewThread = useCallback(() => {
@@ -369,6 +516,13 @@ export function useCarbonClearRun(): UseCarbonClearRun {
     runError,
     startNewThread,
     switchThread,
+    selectCandidate,
+    toggleFavoriteSupplier,
+    setTrustedOnly,
+    confirmFavoriteAlternative,
+    triggerRegulatoryReplay,
+    setDemoScenario,
+    isConfirmingCandidate,
     simulateQuoteExpiry,
     resetDemo,
     setScenario,
