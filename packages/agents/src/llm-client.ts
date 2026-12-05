@@ -5,8 +5,10 @@ import {
 } from '@google/genai';
 import type {
   BargainTarget,
+  OfferComplianceSummary,
   OfferDto,
   OrderDto,
+  PeerComplianceEvidenceResponse,
   PeerQuoteResponse,
   RequestConfig,
 } from '@carbonclear/shared';
@@ -43,7 +45,19 @@ export interface NegotiationReplayContext {
   attemptedOfferIds: string[];
 }
 
-export type ReplayInvocationContext = RecoveryReplayContext | NegotiationReplayContext;
+export interface ComplianceReplayContext {
+  kind: 'compliance';
+  round: number;
+  offers: OfferDto[];
+  complianceByOfferId: Record<string, OfferComplianceSummary>;
+  priorResponses: PeerComplianceEvidenceResponse[];
+  requestedKeys: string[];
+}
+
+export type ReplayInvocationContext =
+  | RecoveryReplayContext
+  | NegotiationReplayContext
+  | ComplianceReplayContext;
 
 export interface LlmInvokeWithToolsInput {
   systemPrompt: string;
@@ -354,6 +368,49 @@ function replayNegotiationTools(ctx: NegotiationReplayContext): LlmToolCall[] {
   });
 }
 
+function replayComplianceTools(ctx: ComplianceReplayContext): LlmToolCall[] {
+  const requestedSet = new Set(ctx.requestedKeys);
+  const calls: LlmToolCall[] = [];
+
+  if (ctx.round === 1) {
+    const sortedOffers = [...ctx.offers].sort((a, b) => a.id.localeCompare(b.id));
+    for (const offer of sortedOffers) {
+      const summary = ctx.complianceByOfferId[offer.id];
+      if (!summary) continue;
+      if (summary.overallStatus !== 'EVIDENCE_REQUESTED' && summary.overallStatus !== 'REVIEW_REQUIRED') {
+        continue;
+      }
+      const pendingTypes = summary.missingEvidence.filter(
+        (evType) => !requestedSet.has(`${offer.id}|${evType}`),
+      );
+      if (pendingTypes.length === 0) continue;
+
+      calls.push({
+        name: 'request_supplier_evidence',
+        args: {
+          offerId: offer.id,
+          requestedEvidenceTypes: pendingTypes,
+          internalRationale: `Requesting missing lot-bound compliance evidence (${pendingTypes.join(', ')}) for ${offer.supplierId}/${offer.routeId} (lot ${offer.lotId}) prior to deterministic re-evaluation.`,
+        },
+      });
+    }
+  }
+
+  if (calls.length > 0) {
+    return calls;
+  }
+
+  return [
+    {
+      name: 'conclude_compliance_screening',
+      args: {
+        summary: `Completed compliance evidence requests (${ctx.priorResponses.length} peer response(s) collected for deterministic re-evaluation).`,
+        reason: ctx.priorResponses.length > 0 ? 'EVIDENCE_RESPONSES_COLLECTED' : 'NO_ACTIONABLE_EVIDENCE_GAPS',
+      },
+    },
+  ];
+}
+
 /**
  * Deterministic, explicitly badged REPLAY client for CI & offline demos.
  * Uses structured commercial analysis rather than hardcoded supplier IDs or price constants.
@@ -372,6 +429,9 @@ export function createReplayLlmClient(): LlmClient {
       }
       if (ctx?.kind === 'negotiation') {
         return { toolCalls: replayNegotiationTools(ctx) };
+      }
+      if (ctx?.kind === 'compliance') {
+        return { toolCalls: replayComplianceTools(ctx) };
       }
 
       // Fallback if invoked without replayContext: pick the safest allowed tool
@@ -397,6 +457,19 @@ export function createReplayLlmClient(): LlmClient {
               args: {
                 summary: 'No bargaining targets provided in REPLAY mode.',
                 reason: 'NO_TARGETS',
+              },
+            },
+          ],
+        };
+      }
+      if (input.toolNames.includes('conclude_compliance_screening')) {
+        return {
+          toolCalls: [
+            {
+              name: 'conclude_compliance_screening',
+              args: {
+                summary: 'No pending compliance evidence gaps in REPLAY mode.',
+                reason: 'NO_EVIDENCE_GAPS',
               },
             },
           ],

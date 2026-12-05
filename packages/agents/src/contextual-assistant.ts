@@ -109,6 +109,39 @@ export interface AssistantContextPacket {
   focusedOfferId: string | null;
   focusedPlanKey: string | null;
   recentAuditSummaries: string[];
+  complianceCatalog?: {
+    catalogVersion: string;
+    verificationStatus: string;
+    sourceMode: string;
+  } | null;
+  complianceSummaries: Array<{
+    offerId: string;
+    supplierId: string;
+    overallStatus: string;
+    approvable: boolean;
+    missingEvidence: string[];
+    summary: string;
+  }>;
+  regulatoryAlerts: Array<{
+    ruleId: string;
+    regulationId: string;
+    resolutionStatus: string;
+    simulated: boolean;
+    eligibilityImpact: string;
+  }>;
+  decisionCandidates: Array<{
+    candidateId: string;
+    planKey: string;
+    categories: string[];
+    executable: boolean;
+    complianceStatus: string;
+    usesFavoriteSupplier: boolean;
+  }>;
+  selectedCandidateId: string | null;
+  preferences?: {
+    favoriteSupplierIds: string[];
+    trustedOnly: boolean;
+  } | null;
 }
 
 export const CONTEXTUAL_ASSISTANT_SYSTEM_PROMPT =
@@ -259,6 +292,45 @@ export function buildAssistantContextPacket(
     recentAuditSummaries: state.a2aTranscript
       .slice(-6)
       .map((entry) => `[${entry.direction} Peer ${entry.peerId}] ${entry.summary}`),
+    complianceCatalog: state.catalogMeta
+      ? {
+          catalogVersion: state.catalogMeta.catalogVersion,
+          verificationStatus: state.catalogMeta.verificationStatus,
+          sourceMode: state.catalogMeta.sourceMode,
+        }
+      : null,
+    complianceSummaries: Object.values(state.complianceByOfferId ?? {})
+      .slice(0, 8)
+      .map((c) => ({
+        offerId: c.offerId,
+        supplierId: c.supplierId,
+        overallStatus: c.overallStatus,
+        approvable: c.approvable,
+        missingEvidence: c.missingEvidence,
+        summary: c.summary,
+      })),
+    regulatoryAlerts: (state.regulatoryAlerts ?? []).slice(0, 6).map((a) => ({
+      ruleId: a.ruleId,
+      regulationId: a.regulationId,
+      resolutionStatus: a.resolutionStatus,
+      simulated: a.simulated,
+      eligibilityImpact: a.eligibilityImpact,
+    })),
+    decisionCandidates: (state.decisionSet?.candidates ?? []).slice(0, 4).map((cand) => ({
+      candidateId: cand.candidateId,
+      planKey: cand.planKey,
+      categories: cand.categories,
+      executable: cand.executable,
+      complianceStatus: cand.complianceStatus,
+      usesFavoriteSupplier: cand.usesFavoriteSupplier === true,
+    })),
+    selectedCandidateId: state.selectedCandidateId ?? state.decisionSet?.selectedCandidateId ?? null,
+    preferences: state.preferences
+      ? {
+          favoriteSupplierIds: state.preferences.favoriteSupplierIds,
+          trustedOnly: state.preferences.trustedOnly === true,
+        }
+      : null,
   };
 }
 
@@ -327,6 +399,31 @@ export function serializeAssistantContextPacket(packet: AssistantContextPacket):
   }
   if (packet.recentAuditSummaries.length > 0) {
     lines.push(`RECENT_A2A_AUDIT: ${packet.recentAuditSummaries.join(' | ')}`);
+  }
+  if (packet.complianceCatalog) {
+    lines.push(
+      `COMPLIANCE_CATALOG: ${packet.complianceCatalog.catalogVersion} (${packet.complianceCatalog.verificationStatus}, ${packet.complianceCatalog.sourceMode})`,
+    );
+  }
+  if (packet.complianceSummaries.length > 0) {
+    lines.push(
+      `COMPLIANCE: ${packet.complianceSummaries.map((c) => `${c.offerId}(${c.supplierId})=${c.overallStatus}${c.missingEvidence.length > 0 ? `[missing:${c.missingEvidence.join(',')}]` : ''}`).join('; ')}`,
+    );
+  }
+  if (packet.regulatoryAlerts.length > 0) {
+    lines.push(
+      `REGULATORY_ALERTS: ${packet.regulatoryAlerts.map((a) => `${a.ruleId}(${a.resolutionStatus}${a.simulated ? ',SIMULATED' : ''}): ${a.eligibilityImpact}`).join(' | ')}`,
+    );
+  }
+  if (packet.decisionCandidates.length > 0) {
+    lines.push(
+      `DECISION_CANDIDATES (selected=${packet.selectedCandidateId ?? 'none'}): ${packet.decisionCandidates.map((c) => `${c.planKey}[${c.categories.join('+')},exec=${String(c.executable)},fav=${String(c.usesFavoriteSupplier)}]`).join('; ')}`,
+    );
+  }
+  if (packet.preferences) {
+    lines.push(
+      `PREFERENCES: favorites=[${packet.preferences.favoriteSupplierIds.join(',') || 'none'}], trustedOnly=${String(packet.preferences.trustedOnly)}`,
+    );
   }
 
   const full = lines.join('\n');
@@ -489,6 +586,42 @@ function buildDeterministicAssistantAnswer(
         unavailableFacts,
       };
     }
+  }
+
+  // 3b. Compliance, sanctions, melt-and-pour, regulatory alerts, or decision candidate preferences
+  if (
+    (packet.complianceSummaries.length > 0 || packet.decisionCandidates.length > 0) &&
+    /\b(compliance|sanction|melt.?and.?pour|provenance|evidence|certificate|blocked|regulatory|alert|favorite|favourite|trusted\s+alternative|alternative\s+plan)\b/i.test(
+      q,
+    )
+  ) {
+    const parts: string[] = [];
+    if (packet.complianceCatalog) {
+      parts.push(
+        `Compliance catalog ${packet.complianceCatalog.catalogVersion} (${packet.complianceCatalog.verificationStatus}, ${packet.complianceCatalog.sourceMode}).`,
+      );
+    }
+    if (packet.complianceSummaries.length > 0) {
+      parts.push(
+        `Offer compliance statuses: ${packet.complianceSummaries.map((c) => `${c.offerId} (${c.supplierId}): ${c.overallStatus} — ${c.summary}`).join('; ')}.`,
+      );
+    }
+    if (packet.regulatoryAlerts.length > 0) {
+      parts.push(
+        `Regulatory alerts: ${packet.regulatoryAlerts.map((a) => `${a.ruleId} [${a.resolutionStatus}${a.simulated ? ', SIMULATED' : ''}]: ${a.eligibilityImpact}`).join('; ')}.`,
+      );
+    }
+    if (packet.decisionCandidates.length > 0) {
+      parts.push(
+        `Decision candidates (selected: ${packet.selectedCandidateId ?? 'none'}): ${packet.decisionCandidates.map((c) => `${c.planKey} (${c.categories.join(', ') || 'candidate'}, executable=${String(c.executable)})`).join('; ')}.`,
+      );
+    }
+    if (packet.preferences) {
+      parts.push(
+        `Buyer preferences: favorite suppliers=[${packet.preferences.favoriteSupplierIds.join(', ') || 'none'}], trustedOnly=${String(packet.preferences.trustedOnly)}. Favorites never override compliance exclusions.`,
+      );
+    }
+    return { answer: parts.join(' '), citations, unavailableFacts };
   }
 
   // 4. CBAM & €6,000 flip explanation
