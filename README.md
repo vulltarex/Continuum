@@ -42,6 +42,8 @@ separate. Regulile complete sunt în [AGENTS.md](AGENTS.md).
 | Instrucțiuni comune        | AGENTS.md (Codex nativ, Claude prin CLAUDE.md, Gemini prin GEMINI.md) |
 | Cerința                    | docs/CHALLENGE.md                      |
 | Ideea, capabilități, protocoale | docs/IDEA.md                      |
+| Ce face fiecare protocol (AG-UI, A2UI, A2A, MCP Apps) | docs/PROTOCOLS.md |
+| Arhitectura-exemplu de la sponsori (client / ai-server / server) | docs/ARCHITECTURE.md |
 | Decizii pentru toată echipa | docs/DECISIONS.md (doar append)       |
 | Task-uri, progres, întrebări, handoff | GitHub Issues + comentarii prefixate `[agent]` |
 
