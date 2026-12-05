@@ -1,0 +1,60 @@
+{
+  "_syntheticNotice": "SYNTHETIC HACKATHON FIXTURE DATA — PoliHack v.20 CarbonClear V4. Not real commercial offers, routes, or legal CBAM declarations.",
+  "request": {
+    "id": "req-po-1042",
+    "cnCode": "72083800",
+    "materialSpec": "Hot-Rolled Steel Coil (EN 10025 / CN 72083800)",
+    "requiredQtyT": 500,
+    "initialStockT": 100,
+    "dailyConsumptionT": 50,
+    "horizonDays": 12,
+    "budgetCents": 38000000,
+    "downtimeCostCentsPerDay": 8000000,
+    "maxSuppliers": 2,
+    "lotStepT": 50,
+    "deliveryDeadlineDay": 8,
+    "destinationRegion": "EU-RO-Pitesti",
+    "quoteTtlSeconds": 900,
+    "achizitorApprovalLimitCents": 20000000
+  },
+  "initialOrder": {
+    "id": "ord-po-1042",
+    "orderCode": "PO-1042",
+    "requestId": "req-po-1042",
+    "supplierId": "UA_INITIAL",
+    "supplierName": "Synthetic Ukraine Mill (Unavailable)",
+    "routeId": "UA-RAIL-STD",
+    "qtyT": 500,
+    "unitPriceCents": 65000,
+    "cbamCentsPerT": 2500,
+    "totalLandedCents": 33750000,
+    "etaDay": 2,
+    "status": "CONFIRMED",
+    "releaseEvidence": {
+      "verified": true,
+      "releasedQtyT": 500,
+      "reference": "REL-UA-1042-SIGNED",
+      "penaltyCents": 0,
+      "note": "Synthetic fixture: full 500 t released without penalty; original PO is never auto-cancelled by agents."
+    }
+  },
+  "benchmarkA": {
+    "supplierId": "A_MANUAL",
+    "supplierName": "Manual Benchmark Supplier A (Non-EU, Non-A2A)",
+    "routeId": "A1",
+    "qtyT": 500,
+    "etaDay": 6,
+    "deliveredPriceCentsPerT": 66500,
+    "estimatedCbamCentsPerT": 2500,
+    "cbamEvidenceStatus": "VERIFIED_SIMULATED"
+  },
+  "preQualifiedPeers": [
+    { "supplierId": "B", "envVar": "PEER_B_URL", "defaultUrl": "http://localhost:4101" },
+    { "supplierId": "C", "envVar": "PEER_C_URL", "defaultUrl": "http://localhost:4102" },
+    { "supplierId": "D", "envVar": "PEER_D_URL", "defaultUrl": "http://localhost:4103" }
+  ],
+  "incidentPresets": {
+    "nominalNotice": "Alertă furnizor #1042 (Ucraina): Linia de laminare la cald aferentă PO #1042 (500 t, CN 72083800) s-a oprit complet. Niciuna dintre cele 500 t nu a fost expediată și producția nu reîncepe înainte de termen. Confirmarea semnată de eliberare integrală fără penalități (REL-UA-1042-SIGNED) este atașată.",
+    "ambiguousNotice": "Zvon neconfirmat din piață: fabrica parteneră pentru PO #1042 ar putea avea întârzieri la laminare săptămâna viitoare. Nu avem încă confirmare scrisă dacă marfa a plecat sau dacă lotul de 500 t este eliberat."
+  }
+}

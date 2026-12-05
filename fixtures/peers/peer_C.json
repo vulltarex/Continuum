@@ -1,0 +1,44 @@
+{
+  "_syntheticNotice": "ISOLATED PEER C FIXTURE — Mount ONLY in apps/peers (:4102). NEVER ship to buyer API or browser.",
+  "supplierId": "C",
+  "supplierName": "Anatolia EAF Mill (Peer C — Non-EU Verified Simulated)",
+  "port": 4102,
+  "cnCode": "72083800",
+  "lotId": "C-LOT-EAF-2026",
+  "lotMaxT": 300,
+  "cbamEvidenceStatus": "VERIFIED_SIMULATED",
+  "estimatedCbamCentsPerT": 2500,
+  "cbamEvidence": {
+    "installationId": "INST-TR-EAF-09-SIM",
+    "reportingPeriod": "2026-Q1..Q4",
+    "productionRoute": "EAF",
+    "note": "Synthetic fixture: EAF lot linked to simulated installation/period/process evidence (€25/t estimated CBAM)."
+  },
+  "routes": [
+    {
+      "routeId": "C1",
+      "label": "Standard Intermodal Sea + Rail",
+      "etaDay": 8,
+      "minT": 50,
+      "maxT": 300,
+      "stepT": 50,
+      "indicativeDeliveredPriceCentsPerT": 66000,
+      "open": true
+    },
+    {
+      "routeId": "C2",
+      "label": "Express Dedicated Corridor",
+      "etaDay": 5,
+      "minT": 50,
+      "maxT": 300,
+      "stepT": 50,
+      "indicativeDeliveredPriceCentsPerT": 68500,
+      "open": true
+    }
+  ],
+  "commercialTermsText": "Firm contract rates for shared 300 t EAF lot (C1 standard Day 8 €660/t or C2 express Day 5 €685/t; both routes draw from the same 300 t pool). Rates are firm; immediate confirmation available with 15-minute quote validity.",
+  "privatePolicy": {
+    "negotiable": false,
+    "firmQuoteReason": "FIRM_QUOTE: EAF mill allocation rates are fixed at published contract schedule."
+  }
+}

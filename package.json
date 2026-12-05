@@ -1,0 +1,30 @@
+{
+  "name": "carbonclear-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.14.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node tools/dev-runner.mjs",
+    "dev:api": "npm --workspace @carbonclear/api run dev",
+    "dev:web": "npm --workspace @carbonclear/web run dev",
+    "dev:peer-b": "npm --workspace @carbonclear/peers run dev:b",
+    "dev:peer-c": "npm --workspace @carbonclear/peers run dev:c",
+    "dev:peer-d": "npm --workspace @carbonclear/peers run dev:d",
+    "typecheck": "tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/optimizer/tsconfig.json && tsc --noEmit -p packages/agents/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p apps/peers/tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
+    "test": "vitest run",
+    "validate:fixtures": "python tools/validate_fixture.py"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}

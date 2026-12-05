@@ -1,0 +1,35 @@
+{
+  "_syntheticNotice": "ISOLATED PEER B FIXTURE — Mount ONLY in apps/peers (:4101). NEVER ship to buyer API or browser.",
+  "supplierId": "B",
+  "supplierName": "Danube EU Steel Hub (Peer B — EU Regional Warehouse)",
+  "port": 4101,
+  "cnCode": "72083800",
+  "lotId": "B-LOT-2026",
+  "lotMaxT": 200,
+  "cbamEvidenceStatus": "EU_FREE_CIRCULATION",
+  "estimatedCbamCentsPerT": 0,
+  "cbamEvidence": {
+    "origin": "EU Free Circulation (Regional Warehouse)",
+    "note": "Goods already cleared in EU free circulation; €0 additional buyer CBAM obligation (not upstream zero-carbon steel)."
+  },
+  "routes": [
+    {
+      "routeId": "B1",
+      "label": "EU Regional Truck Dispatch",
+      "etaDay": 1,
+      "minT": 50,
+      "maxT": 200,
+      "stepT": 50,
+      "indicativeDeliveredPriceCentsPerT": 86000,
+      "open": true
+    }
+  ],
+  "commercialTermsText": "Spot EU regional warehouse rate €860/t (transport included, already in EU free circulation). Volume flexibility may apply if buyer commits to the entire 200 t lot with immediate dispatch authorization after buyer approval.",
+  "privatePolicy": {
+    "negotiable": true,
+    "minDeliveredPriceCentsPerT": 82000,
+    "requiresFullLotT": 200,
+    "dispatchOnlyAfterHumanApproval": true,
+    "counterOfferStepCentsPerT": 2000
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "_syntheticNotice": "ISOLATED PEER D FIXTURE — Mount ONLY in apps/peers (:4103). NEVER ship to buyer API or browser.",
+  "supplierId": "D",
+  "supplierName": "Black Sea BOF Works (Peer D — Non-EU Default Unverified)",
+  "port": 4103,
+  "cnCode": "72083800",
+  "lotId": "D-LOT-BOF-2026",
+  "lotMaxT": 300,
+  "cbamEvidenceStatus": "DEFAULT_UNVERIFIED",
+  "estimatedCbamCentsPerT": 6500,
+  "cbamEvidence": {
+    "installationId": "INST-EXT-BOF-04-SIM",
+    "reportingPeriod": "2026",
+    "productionRoute": "BOF",
+    "note": "Synthetic fixture: BOF lot without usable verified CBAM evidence; priced under 2026 default values (€65/t estimated CBAM)."
+  },
+  "routes": [
+    {
+      "routeId": "D1",
+      "label": "Express Sea + Truck Corridor",
+      "etaDay": 5,
+      "minT": 50,
+      "maxT": 300,
+      "stepT": 50,
+      "indicativeDeliveredPriceCentsPerT": 66500,
+      "open": true
+    }
+  ],
+  "commercialTermsText": "Firm export rate €665/t delivered Day 5 (max 300 t). Verified installation emissions evidence is not currently available for this lot; default CBAM reporting assumptions apply.",
+  "privatePolicy": {
+    "negotiable": false,
+    "firmQuoteReason": "FIRM_QUOTE: BOF export floor does not permit additional spot discounting."
+  }
+}
