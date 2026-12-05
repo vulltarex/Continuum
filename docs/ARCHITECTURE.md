@@ -16,8 +16,8 @@ flowchart TD
     AGUI["AG-UI 1.0 SSE Transport<br/>POST /ag-ui/run · EventEncoder"]
     ORCH["Deterministic Orchestrator<br/>State Machine · HITL Interrupt/Resume · RBAC"]
     DB["Domain Ledger & SQLite (node:sqlite)<br/>6 Tables · Idempotent PO Transaction"]
-    OPT["Deterministic CBAM & Plan Optimizer<br/>(packages/optimizer · Integer Cents)"]
-    AGENTS["2 LLM Roles (packages/agents)<br/>RecoveryAgent · NegotiationAgent"]
+    OPT["Deterministic Compliance, CBAM & Plan Optimizer<br/>(packages/optimizer · Integer Cents · Candidate Classifier)"]
+    AGENTS["3 Bounded LLM Roles + Read-Only Q&A (packages/agents)<br/>RecoveryAgent · ComplianceAgent · NegotiationAgent · Ask Continuum"]
     GW["Deterministic Policy Gateway<br/>Zod Allowlist · Leak Guard · @a2a-js/sdk Client"]
   end
 
@@ -63,7 +63,11 @@ flowchart TD
 - **Backend & Validare:** `express`, `cors`, `zod`.
 - **LLM Adapter:** `LlmClient` abstractizat (`@google/genai` pentru execuție live + mod explicit `REPLAY MODE` etichetat în UI pentru teste CI și fallback de avarie).
 - **Frontend:** React 19 + Vite + Tailwind CSS v4 + `lucide-react`, optimizat `1280×720`.
-- **Teste & Validare:** `vitest` + validator independent Python stdlib (`tools/validate_fixture.py`).
+- **Teste & Validare:** `vitest` + validator independent Python stdlib (`tools/validate_fixture.py`) + validator catalog compliance (`tools/validate_compliance_catalog.mjs`, cu mod `--strict-verified`).
+- **Extensii Continuum (Business Mentor Upgrade — zero procese peer suplimentare, zero API-uri legale externe în P0):**
+  - Motor determinist de conformitate `CN 72083800` (`packages/optimizer/src/compliance/`) peste catalog local validat prin schemă (`fixtures/compliance/rules_catalog.json`), distingând cele 5 dimensiuni de proveniență (`supplierRegistrationCountry`, `shipmentOriginCountry`, `customsOriginCountry`, `meltAndPourCountry`, `steelInputOriginCountry`) și reutilizând direct `packages/optimizer/src/cbam.ts`.
+  - `ComplianceAgent` mărginit (≤2 runde / ≤2 apeluri LLM) care solicită dovezi lipsă prin `PolicyGateway.requestComplianceEvidence` (`compliance.evidence_request` → `compliance.evidence_response` peste `@a2a-js/sdk`), fără autoritate de a decide `PASS`/`BLOCKED`.
+  - Clasificare deterministă multi-candidat (`<= 3` alternative executabile neconflictuale cu protecție împotriva suprascrierii reviziilor), selecție autoritativă pe server (`POST /api/runs/:threadId/select-candidate`), preferințe deterministe zero-LLM/zero-A2A (`POST /api/preferences`), confirmare explicită a alternativei favorite (`confirm-candidate`) și replay regulatoriu explicit simulat (`POST /api/dev/regulatory-replay`, `simulated: true`) care invalidează revizia anterioară și re-verifică A2A doar ofertele afectate.
 
 ---
 

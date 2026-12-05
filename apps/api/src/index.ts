@@ -8,7 +8,12 @@ import {
   createContextualAssistant,
   createLlmClientFromEnv,
 } from '@carbonclear/agents';
-import { deterministicOptimizer } from '@carbonclear/optimizer';
+import {
+  createComplianceEngine,
+  createSupplierProfileStore,
+  deterministicOptimizer,
+  loadSupplierProfiles,
+} from '@carbonclear/optimizer';
 import type {
   BenchmarkOffer,
   ContextualAssistantPort,
@@ -139,12 +144,19 @@ export function createDefaultDeps(env: NodeJS.ProcessEnv = process.env): ApiDeps
   const agents = createAgentRuntime(llm);
   const assistant = createContextualAssistant(llm);
   const benchmarkA = loadBuyerFixture().benchmarkA as unknown as BenchmarkOffer;
+  const complianceEngine = createComplianceEngine();
+  const supplierProfileStore = createSupplierProfileStore(loadSupplierProfiles());
+  let activeScenarioId: DemoScenarioId = 'v4_frozen';
+
   const workflow = createRecoveryWorkflow({
     persistence: repository,
     optimizer: deterministicOptimizer,
     gateway,
     agents,
     benchmarkA,
+    complianceEngine,
+    supplierProfileStore,
+    getActiveScenarioId: () => activeScenarioId,
     llmMode: llm.mode,
   });
 
@@ -157,6 +169,14 @@ export function createDefaultDeps(env: NodeJS.ProcessEnv = process.env): ApiDeps
     assistant,
     peerUrls,
     ...(corsOrigin ? { corsOrigin } : {}),
+    applyLocalScenario: (patch) => {
+      if (patch.scenarioId) {
+        activeScenarioId = patch.scenarioId;
+      }
+    },
+    resetLocalScenario: () => {
+      activeScenarioId = 'v4_frozen';
+    },
   };
 }
 

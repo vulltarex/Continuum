@@ -11,7 +11,14 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HttpAgent, type BaseEvent } from '@ag-ui/client';
-import type { CarbonClearUiState, DemoRole, PendingInterruptDto, SupplierId } from '@carbonclear/shared';
+import type {
+  BuyerPreferences,
+  CarbonClearUiState,
+  DemoRole,
+  DemoScenarioId,
+  PendingInterruptDto,
+  SupplierId,
+} from '@carbonclear/shared';
 import { createApiApp, createDefaultDeps, type ApiDeps } from '../../../apps/api/src/index.js';
 import { startPeerServer, type RunningPeerServer } from '../../../apps/peers/src/server.js';
 
@@ -132,7 +139,18 @@ export function approvalResume(
   actor: { actorId: string; actorRole: DemoRole },
   idempotencyKey: string,
   status: 'resolved' | 'cancelled' = 'resolved',
+  binding?: {
+    decisionSetId?: string;
+    selectedCandidateId?: string;
+    expectedComplianceSnapshotHash?: string;
+    expectedRevision?: number;
+    expectedPlanHash?: string;
+  },
 ) {
+  const decisionSetId = binding?.decisionSetId ?? interrupt.decisionSetId;
+  const selectedCandidateId = binding?.selectedCandidateId ?? interrupt.selectedCandidateId ?? undefined;
+  const expectedComplianceSnapshotHash =
+    binding?.expectedComplianceSnapshotHash ?? interrupt.complianceSnapshotHash;
   return {
     resume: [
       {
@@ -142,12 +160,65 @@ export function approvalResume(
           decision: 'APPROVED' as const,
           idempotencyKey,
           ...actor,
-          expectedRevision: interrupt.revision!,
-          expectedPlanHash: interrupt.planHash!,
+          expectedRevision: binding?.expectedRevision ?? interrupt.revision!,
+          expectedPlanHash: binding?.expectedPlanHash ?? interrupt.planHash!,
+          ...(decisionSetId ? { decisionSetId } : {}),
+          ...(selectedCandidateId ? { selectedCandidateId } : {}),
+          ...(expectedComplianceSnapshotHash ? { expectedComplianceSnapshotHash } : {}),
         },
       },
     ],
   };
+}
+
+export async function setScenario(
+  stack: E2eStack,
+  patch: { budgetCents?: number; peerBMaxT?: number | null; scenarioId?: DemoScenarioId },
+) {
+  return postJson(stack.api.baseUrl, '/api/dev/scenario', patch);
+}
+
+export async function setPreferences(
+  baseUrl: string,
+  payload: BuyerPreferences & { threadId?: string },
+) {
+  return postJson(baseUrl, '/api/preferences', payload);
+}
+
+export async function selectCandidate(
+  baseUrl: string,
+  threadId: string,
+  payload: { decisionSetId: string; candidateId: string; expectedRevision: number; actorId?: string },
+) {
+  return postJson(baseUrl, `/api/runs/${encodeURIComponent(threadId)}/select-candidate`, payload);
+}
+
+export async function triggerRegulatoryReplay(
+  baseUrl: string,
+  threadId: string,
+  updateId?: string,
+) {
+  return postJson(baseUrl, '/api/dev/regulatory-replay', {
+    threadId,
+    ...(updateId ? { updateId } : {}),
+  });
+}
+
+export function localOrderRows(api: ApiInstance) {
+  return api.deps.db
+    .prepare(
+      `SELECT id, order_code, supplier_id, route_id, qty_t, total_landed_cents, status
+       FROM orders WHERE status = 'CREATED_LOCAL' ORDER BY supplier_id, route_id`,
+    )
+    .all() as Array<{
+    id: string;
+    order_code: string;
+    supplier_id: string;
+    route_id: string | null;
+    qty_t: number;
+    total_landed_cents: number;
+    status: string;
+  }>;
 }
 
 export async function getState(baseUrl: string, threadId: string): Promise<CarbonClearUiState> {

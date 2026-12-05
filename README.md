@@ -26,7 +26,7 @@ O fabrică europeană care importă oțel laminat la cald (`CN 72083800`) este l
 Managerul de achiziții primește alerta pe e-mail/telefon, verifică stocul în ERP/Excel, sună manual furnizorii de rezervă, estimează separat transportul și taxa CBAM și negociază prin zeci de mesaje sub presiunea opririi liniei. Procesul durează zile, ducând la opriri de producție sau decizii suboptimale.
 
 ### Cum se rezolvă cu CarbonClear (Agent-Native)
-La primirea unei notificări text pe comanda activă (`PO #1042`, `500 t`), sistemul evaluează impactul asupra stocului, declanșează în paralel cereri de ofertă neangajante prin **A2A v1.0** către 3 furnizori independenți (`Peer B`, `Peer C`, `Peer D`), optimizează determinist combinațiile **furnizor–rută–cantitate–CBAM–stoc**, negociază autonom contraoferte sub un **Policy Gateway** anti-leak și transmite în timp real prin **AG-UI 1.0** un plan unic verificat spre aprobare umană (HITL), declanșând tranzacțional crearea celor 2 PO-uri locale în SQLite.
+La primirea unei notificări text pe comanda activă (`PO #1042`, `500 t`), sistemul evaluează impactul asupra stocului, declanșează în paralel cereri de ofertă neangajante prin **A2A v1.0** către 3 furnizori independenți (`Peer B`, `Peer C`, `Peer D`), rulează **screening determinist de conformitate CN 72083800** (cu solicitare autonomă de dovezi lipsă prin `ComplianceAgent` peste A2A — păstrând eligibilitatea legală 100% deterministă în cod), optimizează combinațiile **furnizor–rută–cantitate–CBAM–stoc**, negociază autonom contraoferte sub un **Policy Gateway** anti-leak, pre-confirmă până la 3 alternative executabile (`Recommended`, `Trusted Alternative`, `Lowest Purchase Cost`) și transmite prin **AG-UI 1.0** setul de decizie spre selecție și aprobare umană (HITL), declanșând tranzacțional crearea PO-urilor locale ale candidatului selectat în SQLite.
 
 ---
 
@@ -71,12 +71,12 @@ flowchart TD
 ## 4. Structura proiectului & Workflow paralel (4 roluri fără suprapunere)
 
 ```text
-├── fixtures/           # Fixture-uri sintetice V4 (buyer_fixture.json, expected_results.json, peers/peer_B|C|D.json) [Neon]
-├── tools/              # validate_fixture.py [verificat Claude 2] + dev-runner.mjs [Neon]
+├── fixtures/           # Fixture-uri sintetice V4 (înghețate) + fixtures/compliance/** + scenarii izolate [Neon]
+├── tools/              # validate_fixture.py + validate_compliance_catalog.mjs + dev-runner.mjs
 ├── packages/
-│   ├── shared/         # Contracte înghețate (types, validation, a2a-contracts, agui-contracts, ports) [Neon — Contract Owner]
-│   ├── optimizer/      # Motor determinist CBAM, stoc 0–11 zile, enumerare planuri, alocări confirmate, plafon intern [Claude 2]
-│   └── agents/         # 2 roluri LLM (RecoveryAgent, NegotiationAgent) + LlmClient live/replay [Neon]
+│   ├── shared/         # Contracte înghețate (types, validation, a2a-contracts, agui-contracts, compliance-contracts, ports) [Neon — Contract Owner]
+│   ├── optimizer/      # Motor determinist CBAM, compliance engine, clasificare alternative, stoc 0–11 zile, enumerare planuri
+│   └── agents/         # 3 roluri LLM mărginite (RecoveryAgent, ComplianceAgent, NegotiationAgent) + ContextualAssistant (read-only) + LlmClient live/replay
 ├── apps/
 │   ├── api/            # Express :4000, SQLite 6 tabele, AG-UI 1.0, RBAC, expiry [Claude 1] · PolicyGateway & RecoveryWorkflow [Neon]
 │   ├── peers/          # 3 procese A2A v1.0 independente (B :4101, C :4102, D :4103) [Neon]
@@ -99,19 +99,21 @@ flowchart TD
 ## 5. Quickstart & Verificare
 
 ```bash
-# 1. Validare matematică independentă a fixture-urilor V4 (zero dependențe externe)
+# 1. Validare matematică independentă a fixture-urilor V4 + validare catalog compliance
 python tools/validate_fixture.py
+node tools/validate_compliance_catalog.mjs
 
 # 2. Instalare reproductibilă a dependențelor monorepo (Node >= 24.14, folosește package-lock.json)
 npm ci
 
 # 3. Opțional: copiază .env.example în .env (încărcat automat de tools/dev-runner.mjs)
-# 4. Pornire stack local (peers B/C/D + api :4000 + web :5173)
+# 4. Pornire stack local (3 peers B/C/D + api :4000 + web :5173)
 npm run dev
 
-# 5. Verificare tipuri TypeScript & teste automate
+# 5. Verificare tipuri TypeScript, build web & teste automate (inclusiv suita E2E de 19 puncte)
 npm run typecheck
+npm --workspace @carbonclear/web run build
 npm test
 ```
 
-> **Notă transparență demo:** Toate cifrele comerciale, rutele, ETA-urile și ratele CBAM (`€25/t` verificat simulat, `€65/t` implicit) sunt fixture-uri sintetice etichetate explicit ca atare în interfață.
+> **Notă transparență demo:** Toate cifrele comerciale, rutele, ETA-urile, ratele CBAM (`€25/t` verificat simulat, `€65/t` implicit), istoricul furnizorilor și replay-ul regulatoriu (`simulated: true`) sunt date sintetice/locale etichetate explicit ca atare în interfață. Evaluarea de conformitate rulează determinist pe catalogul local (fără API-uri legale externe live), iar un rezultat `PASS` indică trecerea verificărilor implementate pe baza dovezilor disponibile și nu certifică conformitatea legală completă.
