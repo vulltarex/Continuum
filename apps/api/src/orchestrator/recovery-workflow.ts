@@ -630,6 +630,48 @@ export function createRecoveryWorkflow(deps: RecoveryWorkflowDeps): RecoveryWork
     return { favoriteSupplierIds: defaults, trustedOnly: false };
   };
 
+  /**
+   * Synchronizes persisted SQLite state (preferences, selectedCandidateId, workflowState, and
+   * decisionSet status) into the active thread context so REST mutations (POST /api/preferences,
+   * POST /api/runs/:threadId/select-candidate, or HITL commit/reject) are always authoritative.
+   */
+  const syncLiveThreadStateFromPersistence = (
+    threadId: string,
+    ctx: ActiveThreadContext,
+  ): void => {
+    if (deps.persistence.getBuyerPreferences) {
+      ctx.preferences = deps.persistence.getBuyerPreferences(ctx.requestId);
+    }
+    try {
+      const liveSnapshot = deps.persistence.buildUiStateSnapshot(threadId);
+      if (liveSnapshot.planId === ctx.planId) {
+        ctx.workflowState = liveSnapshot.workflowState;
+        if (liveSnapshot.preferences) {
+          ctx.preferences = liveSnapshot.preferences;
+        }
+        if (liveSnapshot.decisionSet && ctx.decisionSet) {
+          ctx.decisionSet = {
+            ...ctx.decisionSet,
+            status: liveSnapshot.decisionSet.status,
+            selectedCandidateId:
+              liveSnapshot.selectedCandidateId ??
+              liveSnapshot.decisionSet.selectedCandidateId ??
+              ctx.decisionSet.selectedCandidateId,
+            favoriteSupplierIds: liveSnapshot.decisionSet.favoriteSupplierIds,
+            trustedOnly: liveSnapshot.decisionSet.trustedOnly,
+          };
+        } else if (liveSnapshot.selectedCandidateId && ctx.decisionSet) {
+          ctx.decisionSet = {
+            ...ctx.decisionSet,
+            selectedCandidateId: liveSnapshot.selectedCandidateId,
+          };
+        }
+      }
+    } catch {
+      // Best-effort sync when using minimal test stubs
+    }
+  };
+
   function makeTimelineEmitter(
     runId: string,
     sink: WorkflowEventSink,
@@ -1989,7 +2031,16 @@ export function createRecoveryWorkflow(deps: RecoveryWorkflowDeps): RecoveryWork
       const sink = input.sink ?? NOOP_SINK;
       const seqRef = { seq: 1000 };
 
-      if (!ctx || !ctx.decisionSet || ctx.workflowState !== 'AWAITING_APPROVAL') {
+      if (ctx) {
+        syncLiveThreadStateFromPersistence(input.threadId, ctx);
+      }
+
+      if (
+        !ctx ||
+        !ctx.decisionSet ||
+        ctx.decisionSet.status !== 'OPEN' ||
+        ctx.workflowState !== 'AWAITING_APPROVAL'
+      ) {
         const state = deps.persistence.buildUiStateSnapshot(input.threadId);
         return {
           state,
@@ -2388,7 +2439,16 @@ export function createRecoveryWorkflow(deps: RecoveryWorkflowDeps): RecoveryWork
       };
     }
 
-    if (!ctx || ctx.workflowState !== 'AWAITING_APPROVAL' || !ctx.decisionSet) {
+    if (ctx) {
+      syncLiveThreadStateFromPersistence(input.threadId, ctx);
+    }
+
+    if (
+      !ctx ||
+      ctx.workflowState !== 'AWAITING_APPROVAL' ||
+      !ctx.decisionSet ||
+      ctx.decisionSet.status !== 'OPEN'
+    ) {
       const state = deps.persistence.buildUiStateSnapshot(input.threadId);
       return {
         state,
