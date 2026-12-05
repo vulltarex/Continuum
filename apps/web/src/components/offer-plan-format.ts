@@ -1,0 +1,182 @@
+import type {
+  EvaluatedPlan,
+  OfferConditions,
+  OfferDto,
+  OfferEligibilityReasonCode,
+  PlanReasonCode,
+  RequestConfig,
+} from '@carbonclear/shared';
+
+/**
+ * Pure formatting & validation helpers for the procurement entry workspace and the offer/plan drawer (#16).
+ * Kept JSX-free so they are unit-tested in Node. Never fabricates values that the backend did not send.
+ * Owned by Claude 1 Pro (Full-Stack Engineer).
+ */
+
+export function formatEur(cents: number | null | undefined, opts: { signed?: boolean } = {}): string {
+  if (cents === null || cents === undefined || !Number.isFinite(cents)) return '—';
+  const abs = Math.abs(cents) / 100;
+  const body = abs.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const sign = cents < 0 ? '−' : opts.signed && cents > 0 ? '+' : '';
+  return `${sign}€${body}`;
+}
+
+export function formatEurPerT(cents: number | null | undefined): string {
+  return cents === null || cents === undefined ? '—' : `${formatEur(cents)}/t`;
+}
+
+/** "14:05 left" style countdown; "Expired" at or past expiry; "—" for missing/invalid timestamps. */
+export function formatTtl(expiresAtIso: string | null | undefined, nowMs: number): { label: string; expired: boolean; urgent: boolean } {
+  if (!expiresAtIso) return { label: '—', expired: false, urgent: false };
+  const expiresMs = Date.parse(expiresAtIso);
+  if (!Number.isFinite(expiresMs)) return { label: 'Invalid expiry', expired: true, urgent: true };
+  const leftMs = expiresMs - nowMs;
+  if (leftMs <= 0) return { label: 'Expired', expired: true, urgent: true };
+  const totalSec = Math.floor(leftMs / 1000);
+  const mm = Math.floor(totalSec / 60);
+  const ss = String(totalSec % 60).padStart(2, '0');
+  return { label: `${mm}:${ss} left`, expired: false, urgent: leftMs < 3 * 60 * 1000 };
+}
+
+/** Transport wording: only shows a separate freight figure when the supplier actually quoted one. */
+export function transportLabel(offer: Pick<OfferDto, 'priceIncludesTransport' | 'originMetadata'>): string {
+  const independent = offer.originMetadata?.independentTransportCentsPerT;
+  if (independent !== null && independent !== undefined) {
+    return `Transport quoted separately: ${formatEurPerT(independent)}`;
+  }
+  if (offer.priceIncludesTransport === false || offer.originMetadata?.priceIncludesTransport === false) {
+    return 'Transport not included (no freight quote received)';
+  }
+  return 'Transport included (unbundled freight not separately quoted)';
+}
+
+export const CBAM_EVIDENCE_LABELS: Record<OfferDto['cbamEvidenceStatus'], { label: string; tone: 'good' | 'ok' | 'warn' }> = {
+  EU_FREE_CIRCULATION: { label: 'EU free circulation — no additional buyer CBAM', tone: 'good' },
+  VERIFIED_SIMULATED: { label: 'Verified installation evidence (simulated)', tone: 'ok' },
+  DEFAULT_UNVERIFIED: { label: 'No usable evidence — 2026 default values applied', tone: 'warn' },
+};
+
+export const OFFER_REASON_LABELS: Record<OfferEligibilityReasonCode, string> = {
+  ELIGIBLE: 'Eligible',
+  CONFIRMED_ALLOCATION: 'Firm, route-bound confirmation received',
+  INDICATIVE_ONLY: 'Indicative only — cannot be approved until confirmed',
+  SUPERSEDED_REVISION: 'Superseded by a newer revision',
+  EXPIRED: 'Quote expired',
+  REJECTED: 'Rejected by supplier',
+  EXCEEDS_DEADLINE: 'Arrives after the delivery deadline',
+  SHARED_LOT_CONSTRAINT: 'Shares one physical lot with another route (never double-counted)',
+  REQUIRES_FULL_LOT: 'Supplier requires the full lot to be taken',
+  INSUFFICIENT_CAPACITY: 'Not enough capacity for this allocation',
+  HIGH_CBAM_DEFAULT_MARKUP: 'High estimated CBAM (default values, no verified evidence)',
+  UNSUPPORTED_CN_CODE: 'Material not supported',
+  OVER_BUDGET_IN_COMBINATIONS: 'Every combination using it exceeds the budget',
+};
+
+export const PLAN_REASON_LABELS: Record<PlanReasonCode, string> = {
+  SELECTED_OPTIMAL_CONTINUITY: 'Selected: cheapest plan that keeps the line running',
+  SELECTED_DOWNTIME_FALLBACK: 'Selected: best fallback — no zero-downtime plan fits the budget',
+  ZERO_DOWNTIME: 'No downtime days',
+  WITHIN_BUDGET: 'Within the commercial budget',
+  OVER_BUDGET: 'Over the commercial budget',
+  OVER_BUDGET_AFTER_CBAM: 'Fits before CBAM, over budget once estimated CBAM is added',
+  CBAM_RANK_FLIP: 'Estimated CBAM changes the ranking',
+  HAS_DOWNTIME: 'Causes production downtime',
+  UNCONFIRMED_INDICATIVE: 'Uses indicative quotes — not approvable',
+  LOWER_ECONOMIC_COST: 'Lower total economic cost',
+  HIGHER_ECONOMIC_COST: 'Higher total economic cost than the selected plan',
+  BENCHMARK_BASELINE: 'Manual benchmark used as the baseline',
+  NEGOTIATED_DISCOUNT_APPLIED: 'Includes a negotiated supplier discount',
+};
+
+const CONDITION_LABELS: Record<keyof OfferConditions, (v: unknown) => string> = {
+  requiresFullLotT: (v) => `Requires full lot of ${String(v)} t`,
+  commitFullLotT: (v) => `Commits full lot of ${String(v)} t`,
+  dispatchAfterApproval: (v) => (v ? 'Dispatch only after buyer approval' : 'Dispatch independent of approval'),
+  firmQuote: (v) => (v ? 'Firm quote' : 'Non-firm quote'),
+  preferredEtaDay: (v) => `Preferred delivery Day ${String(v)}`,
+  validityMinutes: (v) => `Valid for ${String(v)} minutes`,
+};
+
+export function describeConditions(conditions: OfferConditions | null | undefined): string[] {
+  if (!conditions) return [];
+  return (Object.keys(conditions) as Array<keyof OfferConditions>)
+    .filter((k) => conditions[k] !== undefined)
+    .map((k) => (CONDITION_LABELS[k] ? CONDITION_LABELS[k](conditions[k]) : `${String(k)}: ${String(conditions[k])}`));
+}
+
+export function offerIsConfirmed(offer: Pick<OfferDto, 'status' | 'confirmedQtyT'>): boolean {
+  return offer.status === 'CONFIRMED' && offer.confirmedQtyT !== null && offer.confirmedQtyT > 0;
+}
+
+/** Shows net benefit vs benchmark only where it legitimately exists (RECOVERY with a real benchmark). */
+export function netBenefitDisplay(plan: Pick<EvaluatedPlan, 'netBenefitVsBenchmarkCents' | 'isBenchmark'>, mode: 'RECOVERY' | 'SOURCING' | undefined): string | null {
+  if (mode === 'SOURCING' || plan.isBenchmark || plan.netBenefitVsBenchmarkCents === null) return null;
+  return formatEur(plan.netBenefitVsBenchmarkCents, { signed: true });
+}
+
+// ---------------------------------------------------------------------------
+// Procurement entry form
+// ---------------------------------------------------------------------------
+
+export interface SourcingFormValues {
+  cnCode: string;
+  requiredQtyT: number;
+  destinationRegion: string;
+  deliveryDeadlineDay: number;
+  budgetEur: number;
+  initialStockT: number;
+  dailyConsumptionT: number;
+  downtimeCostEurPerDay: number;
+  maxSuppliers: number;
+  lotStepT: number;
+}
+
+export type { SourcingLaunchInput } from '../state/useCarbonClearRun.js';
+import type { SourcingLaunchInput } from '../state/useCarbonClearRun.js';
+
+export function validateSourcingForm(v: SourcingFormValues): Partial<Record<keyof SourcingFormValues, string>> {
+  const errors: Partial<Record<keyof SourcingFormValues, string>> = {};
+  const positiveInt = (n: number) => Number.isInteger(n) && n > 0;
+  if (!positiveInt(v.lotStepT)) errors.lotStepT = 'Lot step must be a positive whole number of tonnes';
+  if (!positiveInt(v.requiredQtyT)) errors.requiredQtyT = 'Quantity must be a positive whole number of tonnes';
+  else if (positiveInt(v.lotStepT) && v.requiredQtyT % v.lotStepT !== 0) errors.requiredQtyT = `Quantity must be a multiple of ${v.lotStepT} t`;
+  if (!Number.isInteger(v.deliveryDeadlineDay) || v.deliveryDeadlineDay < 0 || v.deliveryDeadlineDay > 60) errors.deliveryDeadlineDay = 'Deadline must be a day between 0 and 60';
+  if (!(v.budgetEur > 0)) errors.budgetEur = 'Budget must be greater than €0';
+  if (!Number.isInteger(v.initialStockT) || v.initialStockT < 0) errors.initialStockT = 'Stock cannot be negative';
+  if (!Number.isInteger(v.dailyConsumptionT) || v.dailyConsumptionT < 0) errors.dailyConsumptionT = 'Consumption cannot be negative';
+  if (!(v.downtimeCostEurPerDay >= 0)) errors.downtimeCostEurPerDay = 'Downtime cost cannot be negative';
+  if (!Number.isInteger(v.maxSuppliers) || v.maxSuppliers < 1 || v.maxSuppliers > 5) errors.maxSuppliers = 'Between 1 and 5 suppliers';
+  return errors;
+}
+
+/** Converts the euro-denominated form into integer-cent launch input (no floating-point money downstream). */
+export function toSourcingLaunchInput(v: SourcingFormValues, materialSpec?: string): SourcingLaunchInput {
+  return {
+    cnCode: v.cnCode,
+    ...(materialSpec ? { materialSpec } : {}),
+    requiredQtyT: v.requiredQtyT,
+    budgetCents: Math.round(v.budgetEur * 100),
+    deliveryDeadlineDay: v.deliveryDeadlineDay,
+    initialStockT: v.initialStockT,
+    dailyConsumptionT: v.dailyConsumptionT,
+    destinationRegion: v.destinationRegion,
+    maxSuppliers: v.maxSuppliers,
+    lotStepT: v.lotStepT,
+    downtimeCostCentsPerDay: Math.round(v.downtimeCostEurPerDay * 100),
+  };
+}
+
+export function formValuesFromRequest(r: RequestConfig): SourcingFormValues {
+  return {
+    cnCode: r.cnCode,
+    requiredQtyT: r.requiredQtyT,
+    destinationRegion: r.destinationRegion,
+    deliveryDeadlineDay: r.deliveryDeadlineDay,
+    budgetEur: r.budgetCents / 100,
+    initialStockT: r.initialStockT,
+    dailyConsumptionT: r.dailyConsumptionT,
+    downtimeCostEurPerDay: r.downtimeCostCentsPerDay / 100,
+    maxSuppliers: r.maxSuppliers,
+    lotStepT: r.lotStepT,
+  };
+}

@@ -47,7 +47,12 @@ export interface RunError {
   message: string;
 }
 
+/** Sourcing launch input: the shared trigger plus the request constraints edited in the procurement form. */
+export type SourcingLaunchInput = SourcingTriggerInput &
+  Partial<Pick<RequestConfig, 'maxSuppliers' | 'lotStepT' | 'downtimeCostCentsPerDay'>>;
+
 export interface UseCarbonClearRunExtras {
+  triggerSourcing: (input: SourcingLaunchInput, actorRole: DemoRole) => Promise<void>;
   threadId: string;
   actorRole: DemoRole;
   setActorRole: (role: DemoRole) => void;
@@ -58,7 +63,7 @@ export interface UseCarbonClearRunExtras {
   setScenario: (patch: { budgetCents?: number; peerBMaxT?: number | null }) => Promise<void>;
 }
 
-export type UseCarbonClearRun = UseCarbonClearRunReturn & UseCarbonClearRunExtras;
+export type UseCarbonClearRun = Omit<UseCarbonClearRunReturn, 'triggerSourcing'> & UseCarbonClearRunExtras;
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit-testable without a browser)
@@ -235,7 +240,7 @@ export function useCarbonClearRun(): UseCarbonClearRun {
   );
 
   const triggerSourcing = useCallback(
-    async (input: SourcingTriggerInput, role: DemoRole) => {
+    async (input: SourcingLaunchInput, role: DemoRole) => {
       const request: Partial<RequestConfig> = {
         cnCode: input.cnCode,
         requiredQtyT: input.requiredQtyT,
@@ -246,6 +251,9 @@ export function useCarbonClearRun(): UseCarbonClearRun {
         ...(input.dailyConsumptionT !== undefined ? { dailyConsumptionT: input.dailyConsumptionT } : {}),
         ...(input.horizonDays !== undefined ? { horizonDays: input.horizonDays } : {}),
         ...(input.destinationRegion ? { destinationRegion: input.destinationRegion } : {}),
+        ...(input.maxSuppliers !== undefined ? { maxSuppliers: input.maxSuppliers } : {}),
+        ...(input.lotStepT !== undefined ? { lotStepT: input.lotStepT } : {}),
+        ...(input.downtimeCostCentsPerDay !== undefined ? { downtimeCostCentsPerDay: input.downtimeCostCentsPerDay } : {}),
       };
       let created: { request: RequestConfig; threadId: string };
       try {
