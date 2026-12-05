@@ -66,10 +66,12 @@ export function App() {
   const decisionSet = state?.decisionSet ?? null;
   const selectPlan = (planKey: string) => {
     setSelectedKey(planKey);
-    setDrawerTarget({ kind: 'plan', planKey });
     // Server-authoritative selection (survives F5); benchmark & legacy plans stay inspect-only.
     const candidate = decisionSet?.status === 'OPEN' ? decisionSet.candidates.find((c) => c.planKey === planKey) : undefined;
     if (candidate && candidate.candidateId !== state?.selectedCandidateId) void session.selectCandidate(candidate.candidateId);
+  };
+  const inspectPlan = (planKey: string) => {
+    setDrawerTarget({ kind: 'plan', planKey });
   };
   // What the approval card shows: the inspected candidate, else the authoritative selection / recommendation.
   const inspectedCandidate = decisionSet?.candidates.find((c) => c.planKey === selectedKey) ?? null;
@@ -106,7 +108,7 @@ export function App() {
       <div className="right-column">
         <RegulatoryAlertStrip alerts={state?.regulatoryAlerts ?? []} catalogMeta={state?.catalogMeta} threadId={session.threadId} onOpenOffer={(offerId) => setDrawerTarget({ kind: 'offer', offerId })} />
         <section className="panel evidence-panel"><div className="evidence-heading"><div className="tabs" role="tablist" aria-label="Supply evidence"><button id="plans-tab" role="tab" aria-selected={view === 'plans'} aria-controls="evidence-content" onClick={() => setView('plans')}>Evaluated Plans</button><button id="offers-tab" role="tab" aria-selected={view === 'offers'} aria-controls="evidence-content" onClick={() => setView('offers')}>Supplier Offers <span>{state?.offers.length ?? 0}</span></button></div>{view === 'plans' && <label className="cbam-switch"><input type="checkbox" checked={exCbam} onChange={(e) => setExCbam(e.target.checked)} />Ex-CBAM Counterfactual</label>}</div>
-          <div className="evidence-scroll" id="evidence-content" role="tabpanel" aria-labelledby={`${view}-tab`}>{view === 'plans' ? <PlanComparisonTable state={state} exCbam={exCbam} selectedKey={selectedKey} onSelect={selectPlan} /> : <SupplierOffersStrip state={state} onSelect={selectOffer} onToggleFavorite={(id) => void session.toggleFavoriteSupplier(id)} onTrustedOnlyChange={(v) => void session.setTrustedOnly(v)} />}</div>
+          <div className="evidence-scroll" id="evidence-content" role="tabpanel" aria-labelledby={`${view}-tab`}>{view === 'plans' ? <PlanComparisonTable state={state} exCbam={exCbam} selectedKey={selectedKey} onSelect={selectPlan} onInspect={inspectPlan} /> : <SupplierOffersStrip state={state} onSelect={selectOffer} onToggleFavorite={(id) => void session.toggleFavoriteSupplier(id)} onTrustedOnlyChange={(v) => void session.setTrustedOnly(v)} />}</div>
         </section>
         <InventoryChart state={state} plan={selectedPlan} />
         <HitlApprovalCard state={state} pendingInterrupt={session.pendingInterrupt} actorRole={session.actorRole} disabled={busy} error={approvalError} onDecision={(decision) => void perform(() => session.submitApproval(decision))}

@@ -76,13 +76,17 @@
 .reg-alert-links a:hover { text-decoration: underline; }
 .reg-strip-caveat { font-size: 10px; line-height: 1.5; }
 
-/* Plan table: categories, favorite star, blocked rows */
+/* Plan table: categories, favorite star, blocked rows, about button */
+.plan-table tbody tr { cursor: pointer; }
 .plan-select .plan-favorite { margin-left: 4px; color: #c48a00; fill: #f0c24a; }
 .plan-categories { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-left: 6px; vertical-align: middle; }
 .plan-category { padding: 1px 5px; border: 1px solid #e0d2f5; border-radius: 4px; background: #f3edff; color: #6941b5; font-size: 9px; font-weight: 500; white-space: nowrap; }
 .plan-category.recommended { border-color: #bde7cf; background: #e5f7ed; color: #047857; }
 .plan-table tr.blocked td { color: #9a9d95; }
 .plan-table tr.blocked .plan-select strong { text-decoration: line-through; text-decoration-color: #b4233b; }
+.plan-about-col { width: 32px; padding-left: 4px !important; text-align: right; }
+.plan-about-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid #dcded8; border-radius: 5px; background: #fff; color: #5f655c; vertical-align: middle; }
+.plan-about-btn:hover:not(:disabled) { border-color: #0b8d64; background: #f3fbf7; color: #087452; }
 
 /* Supplier offers: favorites, history, trusted-only */
 .favorite-toggle { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid #dcded8; border-radius: 5px; background: #fff; color: #9a9d95; }
