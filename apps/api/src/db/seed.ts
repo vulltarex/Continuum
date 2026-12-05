@@ -66,6 +66,7 @@ export function buildSourcingRequest(
 
 interface BuyerFixture {
   request: RequestConfig;
+  benchmarkA: Record<string, unknown>;
   initialOrder: {
     id: string;
     orderCode: string;
