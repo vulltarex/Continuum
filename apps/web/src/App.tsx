@@ -11,9 +11,11 @@ import { AuditDrawer } from './components/AuditDrawer.js';
 import { ProcurementEntryPanel, type WorkspaceView } from './components/ProcurementEntryPanel.js';
 import { OfferPlanDetailDrawer, type DrawerTarget } from './components/OfferPlanDetailDrawer.js';
 import { ContextualChatWidget } from './components/ContextualChatWidget.js';
+import { RegulatoryAlertStrip } from './components/RegulatoryAlertStrip.js';
 import './components/integration.css';
 import { words } from './lib/format.js';
-import { useCarbonClearRun } from './state/useCarbonClearRun.js';
+import type { DemoScenarioId } from '@carbonclear/shared';
+import { approvalCandidate, useCarbonClearRun } from './state/useCarbonClearRun.js';
 
 export function App() {
   const session = useCarbonClearRun();
@@ -22,6 +24,7 @@ export function App() {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceView>('recovery');
   const [drawerTarget, setDrawerTarget] = useState<DrawerTarget>(null);
+  const [demoScenario, setDemoScenarioLocal] = useState<DemoScenarioId>('v4_frozen');
   // Each workspace keeps its own thread, so switching never loses a run.
   const recoveryThread = useRef<string | null>(null);
   const sourcingThread = useRef<string | null>(null);
@@ -39,6 +42,7 @@ export function App() {
   }, [session.threadId, workspace]);
   // A reload on a sourcing thread reopens the procurement workspace.
   useEffect(() => { if (session.state?.workflowMode === 'SOURCING') setWorkspace('procurement'); }, [session.state?.workflowMode]);
+  useEffect(() => { if (session.state?.scenarioId) setDemoScenarioLocal(session.state.scenarioId); }, [session.state?.scenarioId]);
   const perform = async (action: () => Promise<void>) => {
     setActionBusy(true);
     setActionError(null);
@@ -59,7 +63,18 @@ export function App() {
     if (target) session.switchThread(target);
     else session.startNewThread();
   };
-  const selectPlan = (planKey: string) => { setSelectedKey(planKey); setDrawerTarget({ kind: 'plan', planKey }); };
+  const decisionSet = state?.decisionSet ?? null;
+  const selectPlan = (planKey: string) => {
+    setSelectedKey(planKey);
+    setDrawerTarget({ kind: 'plan', planKey });
+    // Server-authoritative selection (survives F5); benchmark & legacy plans stay inspect-only.
+    const candidate = decisionSet?.status === 'OPEN' ? decisionSet.candidates.find((c) => c.planKey === planKey) : undefined;
+    if (candidate && candidate.candidateId !== state?.selectedCandidateId) void session.selectCandidate(candidate.candidateId);
+  };
+  // What the approval card shows: the inspected candidate, else the authoritative selection / recommendation.
+  const inspectedCandidate = decisionSet?.candidates.find((c) => c.planKey === selectedKey) ?? null;
+  const cardCandidate = decisionSet ? (inspectedCandidate ?? (selectedKey ? null : approvalCandidate(state))) : null;
+  const cardInspectedPlan = decisionSet && selectedKey && !inspectedCandidate ? (selectedPlan ?? null) : null;
   const selectOffer = (offerId: string) => {
     setSelectedKey(state?.evaluatedPlans.find((p) => p.lines.some((l) => l.offerId === offerId))?.planKey ?? null);
     setDrawerTarget({ kind: 'offer', offerId });
@@ -68,7 +83,9 @@ export function App() {
   return <div className="control-room">
     <TopBar state={state} actorRole={session.actorRole} onRoleChange={session.setActorRole} disabled={busy}
       onScenario={(patch) => void perform(() => session.setScenario(patch))}
-      onExpire={() => void perform(session.simulateQuoteExpiry)} onReset={() => void perform(async () => { recoveryThread.current = null; sourcingThread.current = null; setWorkspace('recovery'); await session.resetDemo(); })} />
+      onExpire={() => void perform(session.simulateQuoteExpiry)} onReset={() => void perform(async () => { recoveryThread.current = null; sourcingThread.current = null; setWorkspace('recovery'); setDemoScenarioLocal('v4_frozen'); await session.resetDemo(); })}
+      scenarioId={demoScenario} onDemoScenario={(id) => { setDemoScenarioLocal(id); void perform(() => session.setDemoScenario(id)); }}
+      onRegulatoryReplay={() => void perform(() => session.triggerRegulatoryReplay())} />
     <nav className="workspace-strip" role="tablist" aria-label="Workspace">
       <button className="workspace-tab" role="tab" aria-selected={workspace === 'recovery'} disabled={busy && workspace !== 'recovery'} onClick={() => openWorkspace('recovery')}><Factory size={13} aria-hidden="true" /> PO #1042 Recovery</button>
       <button className="workspace-tab" role="tab" aria-selected={workspace === 'procurement'} disabled={busy && workspace !== 'procurement'} onClick={() => openWorkspace('procurement')}><PackageSearch size={13} aria-hidden="true" /> New Procurement</button>
@@ -87,14 +104,16 @@ export function App() {
             : <ProcurementEntryPanel actorRole={session.actorRole} isStreaming={session.isStreaming} serverError={sourcingError} onLaunchSourcing={(input, role) => perform(() => session.triggerSourcing(input, role))} onOpenRecovery={() => openWorkspace('recovery')} />}
       </div>
       <div className="right-column">
+        <RegulatoryAlertStrip alerts={state?.regulatoryAlerts ?? []} catalogMeta={state?.catalogMeta} onOpenOffer={(offerId) => setDrawerTarget({ kind: 'offer', offerId })} />
         <section className="panel evidence-panel"><div className="evidence-heading"><div className="tabs" role="tablist" aria-label="Supply evidence"><button id="plans-tab" role="tab" aria-selected={view === 'plans'} aria-controls="evidence-content" onClick={() => setView('plans')}>Evaluated Plans</button><button id="offers-tab" role="tab" aria-selected={view === 'offers'} aria-controls="evidence-content" onClick={() => setView('offers')}>Supplier Offers <span>{state?.offers.length ?? 0}</span></button></div>{view === 'plans' && <label className="cbam-switch"><input type="checkbox" checked={exCbam} onChange={(e) => setExCbam(e.target.checked)} />Ex-CBAM Counterfactual</label>}</div>
-          <div className="evidence-scroll" id="evidence-content" role="tabpanel" aria-labelledby={`${view}-tab`}>{view === 'plans' ? <PlanComparisonTable state={state} exCbam={exCbam} selectedKey={selectedKey} onSelect={selectPlan} /> : <SupplierOffersStrip state={state} onSelect={selectOffer} />}</div>
+          <div className="evidence-scroll" id="evidence-content" role="tabpanel" aria-labelledby={`${view}-tab`}>{view === 'plans' ? <PlanComparisonTable state={state} exCbam={exCbam} selectedKey={selectedKey} onSelect={selectPlan} /> : <SupplierOffersStrip state={state} onSelect={selectOffer} onToggleFavorite={(id) => void session.toggleFavoriteSupplier(id)} onTrustedOnlyChange={(v) => void session.setTrustedOnly(v)} />}</div>
         </section>
         <InventoryChart state={state} plan={selectedPlan} />
-        <HitlApprovalCard state={state} pendingInterrupt={session.pendingInterrupt} actorRole={session.actorRole} disabled={busy} error={approvalError} onDecision={(decision) => void perform(() => session.submitApproval(decision))} />
+        <HitlApprovalCard state={state} pendingInterrupt={session.pendingInterrupt} actorRole={session.actorRole} disabled={busy} error={approvalError} onDecision={(decision) => void perform(() => session.submitApproval(decision))}
+          candidate={cardCandidate} inspectedPlan={cardInspectedPlan} isConfirming={session.isConfirmingCandidate} onConfirmFavorite={(id) => void session.confirmFavoriteAlternative(id)} />
       </div>
     </main>
     <AuditDrawer state={state} open={auditOpen} onClose={closeAudit} />
-    <OfferPlanDetailDrawer target={drawerTarget} state={state} onClose={closeDrawer} onNavigate={setDrawerTarget} />
+    <OfferPlanDetailDrawer target={drawerTarget} state={state} onClose={closeDrawer} onNavigate={setDrawerTarget} onToggleFavorite={(id) => void session.toggleFavoriteSupplier(id)} />
   </div>;
 }

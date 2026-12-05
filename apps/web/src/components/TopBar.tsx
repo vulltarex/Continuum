@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Infinity, Radio } from 'lucide-react';
-import type { CarbonClearUiState, DemoRole } from '@carbonclear/shared';
+import type { CarbonClearUiState, DemoRole, DemoScenarioId } from '@carbonclear/shared';
 import { Badge } from './ui/primitives.js';
 import { money, words } from '../lib/format.js';
 
 type Health = { peers: Record<string, { reachable: boolean }> };
-export function TopBar({ state, actorRole, onRoleChange, disabled, onScenario, onExpire, onReset, rightSlot }: {
+const SCENARIOS: Array<{ id: DemoScenarioId; label: string }> = [
+  { id: 'v4_frozen', label: 'V4 Frozen Baseline' },
+  { id: 'demo_recovery_compliance', label: 'Compliance & Trusted Demo' },
+  { id: 'demo_restricted_origin', label: 'Restricted-Origin Demo' },
+];
+
+export function TopBar({ state, actorRole, onRoleChange, disabled, onScenario, onExpire, onReset, rightSlot, scenarioId, onDemoScenario, onRegulatoryReplay }: {
   state: CarbonClearUiState | null;
   actorRole: DemoRole;
   onRoleChange: (role: DemoRole) => void;
@@ -14,6 +20,10 @@ export function TopBar({ state, actorRole, onRoleChange, disabled, onScenario, o
   onExpire: () => void;
   onReset: () => void;
   rightSlot?: ReactNode;
+  /** Continuum (#50) demo controls — scenario applies to the next run; replay is explicitly simulated. */
+  scenarioId?: DemoScenarioId;
+  onDemoScenario?: (scenarioId: DemoScenarioId) => void;
+  onRegulatoryReplay?: () => void;
 }) {
   const [health, setHealth] = useState<Health | null>(null);
   const controls = useRef<HTMLDetailsElement>(null);
@@ -47,6 +57,12 @@ export function TopBar({ state, actorRole, onRoleChange, disabled, onScenario, o
       <button disabled={disabled} onClick={() => act(() => onScenario({ peerBMaxT: 150 }))}>Peer B max 150 t</button>
       <button disabled={disabled || !state?.expiresAt} onClick={() => act(onExpire)}>Simulate Quote Expiry</button>
       <button disabled={disabled} onClick={() => act(onReset)}>Reset Demo</button>
+      {onDemoScenario && <><p className="eyebrow qa-section">Continuum demo scenario · next run</p>
+        <label className="qa-scenario"><span className="sr-only">Demo scenario</span><select aria-label="Demo scenario" value={scenarioId ?? 'v4_frozen'} disabled={disabled} onChange={(e) => onDemoScenario(e.target.value as DemoScenarioId)}>
+          {SCENARIOS.map((sc) => <option key={sc.id} value={sc.id}>{sc.label}</option>)}
+        </select></label></>}
+      {onRegulatoryReplay && <button disabled={disabled || state?.workflowState !== 'AWAITING_APPROVAL' || !state?.decisionSet} onClick={() => act(onRegulatoryReplay)}>Replay Regulatory Update (Simulated)</button>}
+      {state?.catalogMeta && <small className="qa-catalog"><i className={`dot ${state.catalogMeta.verificationStatus === 'VERIFIED_PRIMARY_SOURCE' ? 'good' : 'warn'}`} />{state.catalogMeta.verificationStatus === 'VERIFIED_PRIMARY_SOURCE' ? 'Verified Catalog' : 'Dev Stub Catalog'} · {state.catalogMeta.catalogVersion}</small>}
       <div className="peer-health">{['B', 'C', 'D'].map((id) => <span key={id} title={`Peer ${id}: ${health ? health.peers[id]?.reachable ? 'reachable' : 'unreachable' : 'unknown'}`}><i className={`dot ${health ? health.peers[id]?.reachable ? 'good' : 'bad' : ''}`} />{id}</span>)}</div>
       <small className="muted">{state ? words(state.workflowState) : 'Waiting for API'}</small>
     </div></details>

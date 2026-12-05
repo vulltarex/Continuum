@@ -1,8 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Clock, FileText, History, Leaf, Route, Scale, ShieldCheck, Timer, TriangleAlert, Truck, X } from 'lucide-react';
-import type { CarbonClearUiState, EvaluatedPlan, OfferDto } from '@carbonclear/shared';
+import { BadgeCheck, Clock, ExternalLink, FileText, Globe2, History, Leaf, Route, Scale, ShieldCheck, Star, Timer, TriangleAlert, Truck, X } from 'lucide-react';
+import type { CarbonClearUiState, EvaluatedPlan, OfferDto, SupplierId } from '@carbonclear/shared';
 import {
+  CANDIDATE_AVAILABILITY_LABELS,
   CBAM_EVIDENCE_LABELS,
+  COMPLIANCE_STATUS_LABELS,
+  PLAN_CATEGORY_LABELS,
+  candidateAvailability,
   describeConditions,
   formatEur,
   formatEurPerT,
@@ -22,6 +26,8 @@ import {
  * Owned by Claude 1 Pro (Full-Stack Engineer).
  */
 
+const drawerTone = (t: 'good' | 'warn' | 'bad' | 'muted'): 'good' | 'warn' | 'bad' | 'neutral' => (t === 'muted' ? 'neutral' : t);
+
 export type DrawerTarget = { kind: 'offer'; offerId: string } | { kind: 'plan'; planKey: string } | null;
 
 export interface OfferPlanDetailDrawerProps {
@@ -30,6 +36,8 @@ export interface OfferPlanDetailDrawerProps {
   onClose: () => void;
   /** Lets rows inside the drawer jump to a related offer or plan. */
   onNavigate?: (target: Exclude<DrawerTarget, null>) => void;
+  /** Continuum (#50): favorite toggle from the supplier profile (deterministic re-rank, no A2A). */
+  onToggleFavorite?: (supplierId: SupplierId) => void;
 }
 
 function useNow(active: boolean): number {
@@ -42,7 +50,7 @@ function useNow(active: boolean): number {
   return now;
 }
 
-export function OfferPlanDetailDrawer({ target, state, onClose, onNavigate }: OfferPlanDetailDrawerProps) {
+export function OfferPlanDetailDrawer({ target, state, onClose, onNavigate, onToggleFavorite }: OfferPlanDetailDrawerProps) {
   const open = target !== null;
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -115,7 +123,7 @@ export function OfferPlanDetailDrawer({ target, state, onClose, onNavigate }: Of
         }`}
       >
         {offer ? (
-          <OfferView offer={offer} state={state} now={now} titleId={titleId} closeRef={closeRef} onClose={onClose} onNavigate={onNavigate} />
+          <OfferView offer={offer} state={state} now={now} titleId={titleId} closeRef={closeRef} onClose={onClose} onNavigate={onNavigate} onToggleFavorite={onToggleFavorite} />
         ) : plan ? (
           <PlanView plan={plan} state={state} titleId={titleId} closeRef={closeRef} onClose={onClose} onNavigate={onNavigate} />
         ) : (
@@ -256,6 +264,7 @@ function OfferView({
   closeRef,
   onClose,
   onNavigate,
+  onToggleFavorite,
 }: {
   offer: OfferDto;
   state: CarbonClearUiState;
@@ -264,7 +273,12 @@ function OfferView({
   closeRef: React.RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onNavigate?: OfferPlanDetailDrawerProps['onNavigate'];
+  onToggleFavorite?: OfferPlanDetailDrawerProps['onToggleFavorite'];
 }) {
+  const profile = state.supplierProfiles?.find((p) => p.supplierId === offer.supplierId) ?? null;
+  const favorite = state.preferences?.favoriteSupplierIds.includes(offer.supplierId) ?? false;
+  const compliance = state.complianceByOfferId?.[offer.id] ?? offer.compliance ?? null;
+  const evidenceTrail = state.a2aTranscript.filter((t) => t.peerId === offer.supplierId && /COMPLIANCE|EVIDENCE/i.test(t.messageType));
   const confirmed = offerIsConfirmed(offer);
   const ttl = formatTtl(offer.expiresAt, now);
   const status = ttl.expired && offer.status !== 'REJECTED' ? STATUS_BADGE.EXPIRED : STATUS_BADGE[offer.status];
@@ -370,6 +384,84 @@ function OfferView({
           />
         </Section>
 
+        {profile && (
+          <Section icon={<BadgeCheck aria-hidden className="h-3.5 w-3.5" />} title="Supplier profile">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-xs text-stone-700">{profile.supplierName}</span>
+              {onToggleFavorite && (
+                <button
+                  type="button"
+                  aria-pressed={favorite}
+                  onClick={() => onToggleFavorite(offer.supplierId)}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${favorite ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-stone-300 bg-white text-stone-600 hover:bg-stone-50'}`}
+                >
+                  <Star aria-hidden className="h-3 w-3" /> {favorite ? 'Favorite' : 'Mark favorite'}
+                </button>
+              )}
+            </div>
+            <KV
+              rows={[
+                ['Qualification', profile.qualificationStatus.charAt(0) + profile.qualificationStatus.slice(1).toLowerCase()],
+                ['History', profile.previouslyUsed ? `${profile.completedOrdersCount} orders · ${profile.deliveredTonnageT.toLocaleString('en-US')} t · ${profile.onTimeDeliveryRatePct}% on time` : 'No previous orders'],
+                ['Last verified', new Date(profile.lastVerifiedAt).toLocaleDateString('en-GB')],
+                ['Documents on file', profile.documentsOnFile.length ? profile.documentsOnFile.map((d) => d.evidenceType.replaceAll('_', ' ').toLowerCase()).join(', ') : 'None'],
+              ]}
+            />
+            <p className="mt-1 text-[11px] text-stone-500">Synthetic history for demonstration — not a real supplier record.</p>
+          </Section>
+        )}
+
+        {(origin?.supplierRegistrationCountry || origin?.meltAndPourCountry) && (
+          <Section icon={<Globe2 aria-hidden className="h-3.5 w-3.5" />} title="Material origin">
+            <KV
+              rows={[
+                origin?.supplierRegistrationCountry ? ['Supplier registration', origin.supplierRegistrationCountry] : null,
+                origin?.shipmentOriginCountry ? ['Shipment origin', origin.shipmentOriginCountry] : null,
+                origin?.customsOriginCountry ? ['Customs origin', origin.customsOriginCountry] : null,
+                origin?.meltAndPourCountry ? ['Melt-and-pour', origin.meltAndPourCountry] : null,
+                origin?.steelInputOriginCountry ? ['Steel input origin', origin.steelInputOriginCountry] : null,
+              ]}
+            />
+          </Section>
+        )}
+
+        {compliance && (
+          <Section icon={<ShieldCheck aria-hidden className="h-3.5 w-3.5" />} title="Compliance checks">
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              <Badge tone={drawerTone(COMPLIANCE_STATUS_LABELS[compliance.overallStatus].tone)}>{COMPLIANCE_STATUS_LABELS[compliance.overallStatus].label}</Badge>
+              {compliance.verificationStatus === 'UNVERIFIED_DEV_STUB' && <Badge tone="warn">Unverified dev stub</Badge>}
+            </div>
+            <ul className="space-y-2">
+              {compliance.checks.map((c) => (
+                <li key={c.ruleId} className="rounded border border-stone-200 px-2.5 py-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-stone-800">{c.legalReference.split(' — ')[0]}</span>
+                    <span className={`text-[11px] font-semibold ${c.status === 'PASS' ? 'text-emerald-700' : c.status === 'BLOCKED' ? 'text-rose-700' : 'text-amber-700'}`}>{COMPLIANCE_STATUS_LABELS[c.status].label}{c.simulated ? ' · simulated' : ''}</span>
+                  </div>
+                  <p className="mt-0.5 text-stone-600">{c.reason}</p>
+                  <p className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-stone-500">
+                    <span>{c.articleRef}</span>
+                    <span>applies {c.applicableDate}</span>
+                    <span>checked {new Date(c.verifiedAt).toLocaleTimeString('en-GB')}</span>
+                    <a href={c.sourceUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-0.5 text-emerald-800 underline-offset-2 hover:underline">official source <ExternalLink aria-hidden className="h-2.5 w-2.5" /></a>
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[11px] text-stone-500">{compliance.caveat}</p>
+          </Section>
+        )}
+
+        {evidenceTrail.length > 0 && (
+          <Section icon={<History aria-hidden className="h-3.5 w-3.5" />} title="A2A evidence trail">
+            <ol className="space-y-1 text-xs text-stone-700">
+              {evidenceTrail.map((t) => (
+                <li key={t.id} className="flex gap-2"><span className="text-stone-400">{new Date(t.timestamp).toLocaleTimeString('en-GB')}</span><span>{t.direction === 'OUTBOUND' ? '→' : '←'} {t.summary}</span></li>
+              ))}
+            </ol>
+          </Section>
+        )}
+
         <Section icon={<FileText aria-hidden className="h-3.5 w-3.5" />} title="Commercial terms">
           {conditions.length > 0 && (
             <ul className="mb-2 space-y-1 text-xs text-stone-700">
@@ -471,6 +563,7 @@ function PlanView({
   const netBenefit = netBenefitDisplay(plan, state.workflowMode);
   const showSavings = isWinner && state.negotiatedSavingsCents > 0;
   const maxStock = Math.max(1, ...plan.dailyTimeline.map((d) => d.startStockT));
+  const candidate = state.decisionSet?.candidates.find((c) => c.planKey === plan.planKey) ?? null;
 
   return (
     <>
@@ -507,6 +600,24 @@ function PlanView({
             {showSavings && <Stat label="Negotiated savings" value={formatEur(state.negotiatedSavingsCents)} tone="good" hint="From the agent's counteroffer" />}
           </div>
         </Section>
+
+        {candidate && state.decisionSet && (
+          <Section icon={<ShieldCheck aria-hidden className="h-3.5 w-3.5" />} title="Decision candidate">
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {candidate.categories.map((c) => <Badge key={c} tone="info">{PLAN_CATEGORY_LABELS[c]}</Badge>)}
+              <Badge tone={drawerTone(CANDIDATE_AVAILABILITY_LABELS[candidateAvailability(candidate, state.decisionSet, Date.now())].tone)}>{CANDIDATE_AVAILABILITY_LABELS[candidateAvailability(candidate, state.decisionSet, Date.now())].label}</Badge>
+              <Badge tone={drawerTone(COMPLIANCE_STATUS_LABELS[candidate.complianceStatus].tone)}>{COMPLIANCE_STATUS_LABELS[candidate.complianceStatus].label}</Badge>
+              {candidate.usesFavoriteSupplier && <Badge tone="warn"><Star aria-hidden className="h-3 w-3" /> Favorite supplier</Badge>}
+            </div>
+            <KV
+              rows={[
+                ['Required approver', candidate.requiredRole],
+                ['Binding', <span key="b" className="font-mono text-[11px]">r{candidate.revision} · #{candidate.planHash.slice(0, 12)}</span>],
+                candidate.nonExecutableReason ? ['Not approvable because', candidate.nonExecutableReason] : null,
+              ]}
+            />
+          </Section>
+        )}
 
         <Section icon={<Truck aria-hidden className="h-3.5 w-3.5" />} title="Allocations">
           <table className="w-full text-xs">

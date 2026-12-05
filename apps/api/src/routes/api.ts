@@ -2,15 +2,17 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Express, Request, Response } from 'express';
 import { z } from 'zod';
-import type { ContextualAssistantPort, PersistencePort, SupplierId } from '@carbonclear/shared';
+import type { ContextualAssistantPort, DemoScenarioId, PersistencePort, RecoveryWorkflowPort, SupplierId } from '@carbonclear/shared';
 import { simulateQuoteExpiryInDb } from '../orchestrator/expiry.js';
 import {
   buildSourcingRequest,
   loadSourcingFixture,
+  loadSupplierProfiles,
   resetToSeededRecoveryState,
   SEEDED_REQUEST_ID,
   upsertSourcingRequest,
 } from '../db/seed.js';
+import { applyBuyerPreferencesToThread, readBuyerPreferences } from '../db/repository.js';
 import { toRunError } from './agui.js';
 
 /**
@@ -26,8 +28,10 @@ export interface ApiRouteDeps {
   workflowProvider: 'live' | 'mock';
   llmMode: 'LIVE' | 'REPLAY';
   assistant: ContextualAssistantPort | null;
+  /** Workflow actions behind the Continuum decision endpoints (mock now; live after #48/#51). */
+  workflow?: Pick<RecoveryWorkflowPort, 'confirmCandidate' | 'replayRegulatoryUpdate'>;
   /** Local scenario hook (mock workflow); live peers receive the override over HTTP instead. */
-  applyLocalScenario?: (patch: { peerBMaxT: number | null }) => void;
+  applyLocalScenario?: (patch: { peerBMaxT?: number | null; scenarioId?: DemoScenarioId }) => void;
   resetLocalScenario?: () => void;
   fetchImpl?: typeof fetch;
   now?: () => Date;
@@ -60,12 +64,36 @@ const RequestCreateSchema = z.object({
     .optional(),
 });
 
+const ScenarioIdSchema = z.enum(['v4_frozen', 'demo_recovery_compliance', 'demo_restricted_origin']);
+
 const ScenarioSchema = z
   .object({
     budgetCents: z.number().int().positive().max(1_000_000_000).optional(),
     peerBMaxT: z.number().int().min(50).max(200).multipleOf(50).nullable().optional(),
+    scenarioId: ScenarioIdSchema.optional(),
   })
-  .refine((v) => v.budgetCents !== undefined || v.peerBMaxT !== undefined, 'Provide budgetCents and/or peerBMaxT');
+  .refine((v) => v.budgetCents !== undefined || v.peerBMaxT !== undefined || v.scenarioId !== undefined, 'Provide budgetCents, peerBMaxT and/or scenarioId');
+
+const SupplierIdSchema = z.enum(['B', 'C', 'D']);
+const SelectCandidateSchema = z.object({
+  decisionSetId: z.string().min(1).max(200),
+  candidateId: z.string().min(1).max(200),
+  expectedRevision: z.number().int().positive(),
+  actorId: z.string().min(1).max(120).optional(),
+});
+const PreferencesSchema = z.object({
+  threadId: z.string().min(1).max(200).optional(),
+  favoriteSupplierIds: z.array(SupplierIdSchema).max(3),
+  trustedOnly: z.boolean().optional(),
+});
+const ConfirmCandidateSchema = z.object({
+  candidateId: z.string().min(1).max(200),
+  expectedRevision: z.number().int().positive(),
+  actorId: z.string().min(1).max(120).optional(),
+  actorRole: z.enum(['Achizitor', 'Aprobator financiar']).optional(),
+});
+const RegulatoryReplaySchema = z.object({ threadId: z.string().min(1).max(200), updateId: z.string().min(1).max(128).optional() });
+const ThreadParamSchema = z.object({ threadId: z.string().min(1).max(200) });
 
 const AssistantAskSchema = z.object({
   threadId: z.string().min(1).max(200),
@@ -87,6 +115,20 @@ const HTTP_STATUS_BY_CODE: Record<string, number> = {
   SOURCING_PRESET_NOT_FOUND: 404,
   REQUEST_NOT_FOUND: 404,
   ORDER_NOT_FOUND: 404,
+  PLAN_NOT_FOUND: 404,
+  CANDIDATE_NOT_IN_DECISION_SET: 404,
+  REGULATORY_UPDATE_NOT_FOUND: 404,
+  DECISION_SET_MISSING: 409,
+  DECISION_SET_CLOSED: 409,
+  DECISION_SET_MISMATCH: 409,
+  PLAN_REVISION_STALE: 409,
+  PLAN_STATE_INVALID: 409,
+  CANDIDATE_NOT_EXECUTABLE: 409,
+  COMPLIANCE_BLOCKED: 409,
+  COMPLIANCE_STALE: 409,
+  CONFIRMATION_IN_FLIGHT: 409,
+  INVALID_PREFERENCES: 400,
+  WORKFLOW_ACTION_UNSUPPORTED: 501,
 };
 
 function sendDomainError(res: Response, err: unknown): void {
@@ -205,7 +247,18 @@ export function registerApiRoutes(app: Express, deps: ApiRouteDeps): void {
             ? await postToPeer('B', '/dev/reset', {})
             : await postToPeer('B', '/dev/override', { lotMaxT: body.data.peerBMaxT });
       }
-      res.json({ request: deps.repository.getActiveRequest(SEEDED_REQUEST_ID), peerOverride });
+      let scenarioOverride: Record<SupplierId, 'forwarded' | 'unreachable'> | 'skipped' = 'skipped';
+      if (body.data.scenarioId !== undefined) {
+        const scenarioId = body.data.scenarioId;
+        deps.applyLocalScenario?.({ scenarioId });
+        const results = await Promise.all((['B', 'C', 'D'] as const).map(async (id) => [id, await postToPeer(id, '/dev/override', { scenarioId })] as const));
+        scenarioOverride = Object.fromEntries(results) as Record<SupplierId, 'forwarded' | 'unreachable'>;
+        deps.repository.appendAuditLog({
+          runId: 'dev', actorType: 'user', actorId: 'demo-operator', eventType: 'DEV_SCENARIO_SELECTED',
+          summary: `Demo scenario set to ${scenarioId} (applies to the next run)`, redactedPayload: { scenarioId },
+        });
+      }
+      res.json({ request: deps.repository.getActiveRequest(SEEDED_REQUEST_ID), peerOverride, scenarioOverride });
     } catch (err) {
       sendDomainError(res, err);
     }
@@ -240,8 +293,116 @@ export function registerApiRoutes(app: Express, deps: ApiRouteDeps): void {
     try {
       resetToSeededRecoveryState(deps.db, (deps.now?.() ?? new Date()).toISOString());
       deps.resetLocalScenario?.();
-      const peerReset = await postToPeer('B', '/dev/reset', {});
-      res.json({ ok: true, peerReset });
+      const results = await Promise.all((['B', 'C', 'D'] as const).map(async (id) => [id, await postToPeer(id, '/dev/reset', {})] as const));
+      // `peerReset` keeps its original string contract (#12); per-peer detail lives in `peerResets`.
+      const allForwarded = results.every(([, r]) => r === 'forwarded');
+      res.json({ ok: true, peerReset: allForwarded ? 'forwarded' : 'unreachable', peerResets: Object.fromEntries(results) });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Continuum decision endpoints (#49): selection, preferences, confirmation, simulated replay
+  // ---------------------------------------------------------------------------
+
+  app.get('/api/suppliers', (req: Request, res: Response) => {
+    const threadId = typeof req.query.threadId === 'string' ? req.query.threadId : undefined;
+    try {
+      const requestId = threadId ? deps.repository.buildUiStateSnapshot(threadId).request.id : SEEDED_REQUEST_ID;
+      res.json({ profiles: loadSupplierProfiles(), preferences: readBuyerPreferences(deps.db, requestId), syntheticHistory: true });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.post('/api/runs/:threadId/select-candidate', (req: Request, res: Response) => {
+    const params = ThreadParamSchema.safeParse(req.params);
+    const body = SelectCandidateSchema.safeParse(req.body);
+    if (!params.success) return sendValidationError(res, params.error.issues);
+    if (!body.success) return sendValidationError(res, body.error.issues);
+    if (!deps.repository.selectDecisionCandidate) {
+      res.status(501).json({ error: 'WORKFLOW_ACTION_UNSUPPORTED', message: 'Candidate selection is not available' });
+      return;
+    }
+    try {
+      const state = deps.repository.selectDecisionCandidate({
+        threadId: params.data.threadId,
+        decisionSetId: body.data.decisionSetId,
+        candidateId: body.data.candidateId,
+        expectedRevision: body.data.expectedRevision,
+        actorId: body.data.actorId ?? 'buyer',
+      });
+      res.json({ state });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  // Deterministic re-rank only: zero LLM calls and zero A2A traffic, ever.
+  app.post('/api/preferences', (req: Request, res: Response) => {
+    const body = PreferencesSchema.safeParse(req.body);
+    if (!body.success) return sendValidationError(res, body.error.issues);
+    try {
+      const preferences = applyBuyerPreferencesToThread(deps.db, {
+        ...(body.data.threadId ? { threadId: body.data.threadId } : {}),
+        preferences: { favoriteSupplierIds: body.data.favoriteSupplierIds, trustedOnly: body.data.trustedOnly ?? false },
+        nowIso: (deps.now?.() ?? new Date()).toISOString(),
+      });
+      res.json({ preferences, state: body.data.threadId ? deps.repository.buildUiStateSnapshot(body.data.threadId) : null });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  const confirmationsInFlight = new Set<string>();
+  app.post('/api/runs/:threadId/confirm-candidate', async (req: Request, res: Response) => {
+    const params = ThreadParamSchema.safeParse(req.params);
+    const body = ConfirmCandidateSchema.safeParse(req.body);
+    if (!params.success) return sendValidationError(res, params.error.issues);
+    if (!body.success) return sendValidationError(res, body.error.issues);
+    if (!deps.workflow?.confirmCandidate) {
+      res.status(501).json({ error: 'WORKFLOW_ACTION_UNSUPPORTED', message: 'The configured workflow cannot confirm alternatives yet' });
+      return;
+    }
+    const threadId = params.data.threadId;
+    if (confirmationsInFlight.has(threadId)) {
+      res.status(409).json({ error: 'CONFIRMATION_IN_FLIGHT', message: 'A confirmation for this run is already in progress' });
+      return;
+    }
+    confirmationsInFlight.add(threadId);
+    try {
+      const result = await deps.workflow.confirmCandidate({
+        threadId,
+        candidateId: body.data.candidateId,
+        expectedRevision: body.data.expectedRevision,
+        actorId: body.data.actorId ?? 'buyer',
+        actorRole: body.data.actorRole ?? 'Achizitor',
+        peerUrls: deps.peerUrls,
+      });
+      res.json({ state: result.state, status: result.status, summary: result.summary });
+    } catch (err) {
+      sendDomainError(res, err);
+    } finally {
+      confirmationsInFlight.delete(threadId);
+    }
+  });
+
+  app.post('/api/dev/regulatory-replay', async (req: Request, res: Response) => {
+    const body = RegulatoryReplaySchema.safeParse(req.body);
+    if (!body.success) return sendValidationError(res, body.error.issues);
+    if (!deps.workflow?.replayRegulatoryUpdate) {
+      res.status(501).json({ error: 'WORKFLOW_ACTION_UNSUPPORTED', message: 'The configured workflow cannot replay regulatory updates yet' });
+      return;
+    }
+    try {
+      const result = await deps.workflow.replayRegulatoryUpdate({
+        threadId: body.data.threadId,
+        ...(body.data.updateId ? { updateId: body.data.updateId } : {}),
+        actorId: 'demo-operator',
+        peerUrls: deps.peerUrls,
+      });
+      res.json({ state: result.state, status: result.status, summary: result.summary, simulated: true });
     } catch (err) {
       sendDomainError(res, err);
     }

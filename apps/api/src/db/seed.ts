@@ -2,7 +2,15 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
-import type { ReleaseEvidence, RequestConfig } from '@carbonclear/shared';
+import type {
+  BuyerPreferences,
+  RegulatoryCatalog,
+  RegulatoryCatalogMetadata,
+  RegulatoryUpdateEvent,
+  ReleaseEvidence,
+  RequestConfig,
+  SupplierProfile,
+} from '@carbonclear/shared';
 
 /**
  * Idempotent startup seeding of the frozen V4 recovery scenario (req-po-1042 + PO-1042)
@@ -14,6 +22,59 @@ import type { ReleaseEvidence, RequestConfig } from '@carbonclear/shared';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BUYER_FIXTURE_PATH = resolve(__dirname, '../../../../fixtures/buyer_fixture.json');
 const SOURCING_FIXTURE_PATH = resolve(__dirname, '../../../../fixtures/sourcing_fixture.json');
+const COMPLIANCE_FIXTURES_DIR = resolve(__dirname, '../../../../fixtures/compliance');
+
+// ---------------------------------------------------------------------------
+// Continuum compliance fixtures (#44) — synthetic, read-only, never written back.
+// ---------------------------------------------------------------------------
+
+let supplierProfilesCache: SupplierProfile[] | null = null;
+let regulatoryCatalogCache: RegulatoryCatalog | null = null;
+let regulatoryUpdatesCache: RegulatoryUpdateEvent[] | null = null;
+
+/** Synthetic supplier qualification & history profiles (fixtures/compliance/supplier_profiles.json). */
+export function loadSupplierProfiles(): SupplierProfile[] {
+  supplierProfilesCache ??= (
+    JSON.parse(readFileSync(resolve(COMPLIANCE_FIXTURES_DIR, 'supplier_profiles.json'), 'utf-8')) as { profiles: SupplierProfile[] }
+  ).profiles;
+  return supplierProfilesCache;
+}
+
+/** Local regulatory rules catalog (dev stub until verified against primary sources). */
+export function loadRegulatoryCatalog(): RegulatoryCatalog {
+  regulatoryCatalogCache ??= JSON.parse(
+    readFileSync(resolve(COMPLIANCE_FIXTURES_DIR, 'rules_catalog.json'), 'utf-8'),
+  ) as RegulatoryCatalog;
+  return regulatoryCatalogCache;
+}
+
+/** Explicitly simulated mid-flight regulatory updates used by the replay demo control. */
+export function loadRegulatoryReplayUpdates(): RegulatoryUpdateEvent[] {
+  regulatoryUpdatesCache ??= (
+    JSON.parse(readFileSync(resolve(COMPLIANCE_FIXTURES_DIR, 'regulatory_replay_updates.json'), 'utf-8')) as { updates: RegulatoryUpdateEvent[] }
+  ).updates;
+  return regulatoryUpdatesCache;
+}
+
+export function catalogMetadata(sourceMode: RegulatoryCatalogMetadata['sourceMode'] = 'LOCAL_CATALOG_STUB'): RegulatoryCatalogMetadata {
+  const catalog = loadRegulatoryCatalog();
+  const verified = catalog.rules.filter((r) => r.verificationStatus === 'VERIFIED_PRIMARY_SOURCE').length;
+  return {
+    catalogVersion: catalog.catalogVersion,
+    verificationStatus: catalog.verificationStatus,
+    lastUpdated: catalog.lastUpdated,
+    unverifiedRuleCount: catalog.rules.length - verified,
+    verifiedRuleCount: verified,
+    sourceMode,
+    legalDisclaimer: catalog.legalDisclaimer,
+    officialSourceUrls: [...new Set(catalog.rules.map((r) => r.sourceUrl))],
+  };
+}
+
+/** Default buyer preferences: suppliers flagged `defaultFavorite` in the synthetic profiles. */
+export function defaultBuyerPreferences(): BuyerPreferences {
+  return { favoriteSupplierIds: loadSupplierProfiles().filter((p) => p.defaultFavorite).map((p) => p.supplierId), trustedOnly: false };
+}
 
 export const SEEDED_REQUEST_ID = 'req-po-1042';
 export const SEEDED_ORDER_ID = 'ord-po-1042';

@@ -1,4 +1,8 @@
 import type {
+  ComplianceStatus,
+  DecisionCandidateDto,
+  DecisionSetDto,
+  PlanCategoryTag,
   EvaluatedPlan,
   OfferConditions,
   OfferDto,
@@ -193,4 +197,76 @@ export function formValuesFromRequest(r: RequestConfig): SourcingFormValues {
     maxSuppliers: r.maxSuppliers,
     lotStepT: r.lotStepT,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Continuum decision-set UI logic (#50) — pure, unit-tested; the server re-validates everything.
+// ---------------------------------------------------------------------------
+
+export const COMPLIANCE_STATUS_LABELS: Record<ComplianceStatus, { label: string; tone: 'good' | 'warn' | 'bad' | 'muted' }> = {
+  PASS: { label: 'Checks passed', tone: 'good' },
+  EVIDENCE_REQUESTED: { label: 'Evidence requested', tone: 'warn' },
+  REVIEW_REQUIRED: { label: 'Review required', tone: 'warn' },
+  UNRESOLVED: { label: 'Unresolved', tone: 'bad' },
+  STALE: { label: 'Stale — re-check', tone: 'warn' },
+  BLOCKED: { label: 'Blocked', tone: 'bad' },
+};
+
+export const PLAN_CATEGORY_LABELS: Record<PlanCategoryTag, string> = {
+  RECOMMENDED: 'Recommended',
+  FASTEST_RECOVERY: 'Fastest recovery',
+  LOWEST_PURCHASE_COST: 'Lowest purchase cost',
+  TRUSTED_ALTERNATIVE: 'Trusted alternative',
+};
+
+export type CandidateAvailability = 'APPROVABLE' | 'INDICATIVE' | 'BLOCKED' | 'MISSING_EVIDENCE' | 'OVER_BUDGET' | 'EXPIRED' | 'BENCHMARK' | 'CLOSED';
+
+export const CANDIDATE_AVAILABILITY_LABELS: Record<CandidateAvailability, { label: string; tone: 'good' | 'warn' | 'bad' | 'muted' }> = {
+  APPROVABLE: { label: 'Confirmed · approvable', tone: 'good' },
+  INDICATIVE: { label: 'Indicative', tone: 'warn' },
+  BLOCKED: { label: 'Blocked', tone: 'bad' },
+  MISSING_EVIDENCE: { label: 'Compliance review needed', tone: 'warn' },
+  OVER_BUDGET: { label: 'Over budget', tone: 'bad' },
+  EXPIRED: { label: 'Expired', tone: 'bad' },
+  BENCHMARK: { label: 'Benchmark', tone: 'muted' },
+  CLOSED: { label: 'Decision closed', tone: 'muted' },
+};
+
+function isExpired(iso: string | null | undefined, nowMs: number): boolean {
+  if (!iso) return true;
+  const ms = Date.parse(iso);
+  return !Number.isFinite(ms) || ms <= nowMs;
+}
+
+/** Why a candidate can or cannot be approved right now (mirrors the server's fail-closed order). */
+export function candidateAvailability(candidate: DecisionCandidateDto, decisionSet: Pick<DecisionSetDto, 'status' | 'complianceSnapshotHash'>, nowMs: number): CandidateAvailability {
+  if (candidate.plan.isBenchmark) return 'BENCHMARK';
+  if (decisionSet.status !== 'OPEN') return 'CLOSED';
+  if (candidate.complianceStatus === 'BLOCKED') return 'BLOCKED';
+  if (candidate.complianceStatus !== 'PASS') return 'MISSING_EVIDENCE';
+  if (!candidate.plan.withinBudget) return 'OVER_BUDGET';
+  if (!candidate.executable || !candidate.plan.confirmed) return 'INDICATIVE';
+  if (isExpired(candidate.expiresAt, nowMs)) return 'EXPIRED';
+  return 'APPROVABLE';
+}
+
+/** True only for a complete, confirmed, executable, within-budget, compliant (PASS), unexpired, current candidate. */
+export function canApproveCandidate(
+  candidate: DecisionCandidateDto | null | undefined,
+  decisionSet: Pick<DecisionSetDto, 'status' | 'complianceSnapshotHash'> | null | undefined,
+  nowMs: number,
+): boolean {
+  if (!candidate || !decisionSet) return false;
+  return candidateAvailability(candidate, decisionSet, nowMs) === 'APPROVABLE' && candidate.complianceSnapshotHash === decisionSet.complianceSnapshotHash;
+}
+
+/** "Confirm favorite alternative": an eligible, compliant, within-budget plan using a favorite supplier, not yet confirmed. */
+export function canConfirmFavoriteAlternative(
+  candidate: DecisionCandidateDto | null | undefined,
+  decisionSet: Pick<DecisionSetDto, 'status'> | null | undefined,
+  favoriteSupplierIds: readonly string[],
+): boolean {
+  if (!candidate || !decisionSet || decisionSet.status !== 'OPEN' || candidate.executable || candidate.plan.isBenchmark) return false;
+  const usesFavorite = candidate.plan.lines.some((l) => favoriteSupplierIds.includes(l.supplierId));
+  return usesFavorite && candidate.complianceStatus === 'PASS' && candidate.plan.withinBudget;
 }

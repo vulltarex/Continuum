@@ -12,6 +12,7 @@ import { deterministicOptimizer } from '@carbonclear/optimizer';
 import type {
   BenchmarkOffer,
   ContextualAssistantPort,
+  DemoScenarioId,
   PersistencePort,
   RecoveryWorkflowPort,
   SupplierId,
@@ -47,7 +48,7 @@ export interface ApiDeps {
   assistant: ContextualAssistantPort | null;
   peerUrls: Record<SupplierId, string>;
   corsOrigin?: string | string[];
-  applyLocalScenario?: (patch: { peerBMaxT: number | null }) => void;
+  applyLocalScenario?: (patch: { peerBMaxT?: number | null; scenarioId?: DemoScenarioId }) => void;
   resetLocalScenario?: () => void;
   fetchImpl?: typeof fetch;
   now?: () => Date;
@@ -71,6 +72,7 @@ export function createApiApp(deps: ApiDeps): Express {
     repository: deps.repository,
     peerUrls: deps.peerUrls,
     workflowProvider: deps.workflowProvider,
+    workflow: deps.workflow,
     llmMode: deps.llmMode,
     assistant: deps.assistant,
     ...(deps.applyLocalScenario ? { applyLocalScenario: deps.applyLocalScenario } : {}),
