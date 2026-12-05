@@ -6,7 +6,15 @@ import {
   computeOfferTermsFingerprint,
   type AgentTimelineItem,
   type CarbonClearUiState,
+  type BuyerPreferences,
   type CbamComparisonSummary,
+  type DecisionCandidateDto,
+  type DecisionSetDto,
+  type DemoScenarioId,
+  type OfferComplianceSummary,
+  type PersistedComplianceState,
+  type RegulatoryAlertDto,
+  type RegulatoryCatalogMetadata,
   type DemoRole,
   type DiagnosisOutcome,
   type EvaluatedPlan,
@@ -24,7 +32,7 @@ import {
   type WorkflowMode,
 } from '@carbonclear/shared';
 import { assertRoleCanApprove, requiredRoleForAmount } from '../orchestrator/rbac.js';
-import { SEEDED_REQUEST_ID } from './seed.js';
+import { catalogMetadata, defaultBuyerPreferences, loadSupplierProfiles, SEEDED_REQUEST_ID } from './seed.js';
 
 /**
  * Transactional SQLite repository (6 frozen tables) for PO #1042 recovery AND initial sourcing:
@@ -44,6 +52,8 @@ export interface ApprovalCommitResult {
   planId: string;
   revision: number;
   decision: 'APPROVED' | 'REJECTED';
+  /** Decision-set mode: the candidate that was approved/rejected. */
+  selectedCandidateId?: string | null;
 }
 
 export interface HitlApprovalInput {
@@ -57,6 +67,10 @@ export interface HitlApprovalInput {
   idempotencyKey: string;
   reason?: string;
   nowMs?: number;
+  /** Continuum decision-set binding (#46). Omitted → legacy V4 single-plan mode on winning_plan_json. */
+  decisionSetId?: string;
+  selectedCandidateId?: string;
+  expectedComplianceSnapshotHash?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -80,6 +94,9 @@ interface PlanRow {
   alternatives_json: string | null;
   metrics_json: string | null;
   offer_terms_fingerprint: string | null;
+  decision_set_json: string | null;
+  selected_candidate_id: string | null;
+  compliance_json: string | null;
   expires_at: string | null;
 }
 
@@ -172,7 +189,14 @@ interface AuditRow {
 /** Offer fields with no dedicated column, persisted in offers.metadata_json (no extra tables). */
 type OfferMetadata = Pick<
   OfferDto,
-  'supplierName' | 'routeLabel' | 'priceIncludesTransport' | 'originMetadata' | 'negotiationHistory' | 'confirmation'
+  | 'supplierName'
+  | 'routeLabel'
+  | 'priceIncludesTransport'
+  | 'originMetadata'
+  | 'negotiationHistory'
+  | 'confirmation'
+  | 'compliance'
+  | 'evidenceDocuments'
 >;
 
 function parseJson<T>(raw: string | null | undefined, fallback: T): T {
@@ -325,6 +349,9 @@ export function computeApprovalOperationFingerprint(input: {
   decision: 'APPROVED' | 'REJECTED';
   actorId: string;
   actorRole: DemoRole;
+  decisionSetId?: string;
+  selectedCandidateId?: string;
+  expectedComplianceSnapshotHash?: string;
 }): string {
   const canonical = JSON.stringify({
     planId: input.planId,
@@ -334,6 +361,9 @@ export function computeApprovalOperationFingerprint(input: {
     decision: input.decision,
     actorId: input.actorId,
     actorRole: input.actorRole,
+    decisionSetId: input.decisionSetId,
+    selectedCandidateId: input.selectedCandidateId,
+    expectedComplianceSnapshotHash: input.expectedComplianceSnapshotHash,
   });
   return createHash('sha256').update(canonical).digest('hex');
 }
@@ -387,6 +417,9 @@ export function executeHitlApprovalTransaction(
     decision: input.decision,
     actorId: input.actorId,
     actorRole: input.actorRole,
+    decisionSetId: input.decisionSetId,
+    selectedCandidateId: input.selectedCandidateId,
+    expectedComplianceSnapshotHash: input.expectedComplianceSnapshotHash,
   });
 
   db.exec('BEGIN IMMEDIATE');
@@ -432,10 +465,23 @@ export function executeHitlApprovalTransaction(
     if (plan.pending_interrupt_id !== input.interruptId) {
       throw new Error('PLAN_INTERRUPT_MISMATCH: interruptId does not match pending_interrupt_id');
     }
-    if (plan.revision !== input.expectedRevision || plan.plan_hash !== input.expectedPlanHash) {
+    if (plan.revision !== input.expectedRevision) {
       throw new Error('PLAN_REVISION_STALE: revision or planHash no longer matches current plan');
     }
     const mode = plan.workflow_mode;
+    const decisionSet = plan.decision_set_json ? (JSON.parse(plan.decision_set_json) as DecisionSetDto) : null;
+    if (!decisionSet && plan.plan_hash !== input.expectedPlanHash) {
+      // Legacy V4 single-plan mode binds to the plan hash; decision-set mode binds to the candidate hash below.
+      throw new Error('PLAN_REVISION_STALE: revision or planHash no longer matches current plan');
+    }
+    if (decisionSet) {
+      if (decisionSet.status !== 'OPEN') {
+        throw new Error(`DECISION_SET_CLOSED: decision set "${decisionSet.decisionSetId}" is ${decisionSet.status}`);
+      }
+      if (input.decisionSetId && input.decisionSetId !== decisionSet.decisionSetId) {
+        throw new Error(`DECISION_SET_MISMATCH: decision set "${input.decisionSetId}" is not the open decision set for plan "${plan.id}"`);
+      }
+    }
 
     const requestRow = db
       .prepare('SELECT * FROM requests WHERE id = ?')
@@ -457,11 +503,19 @@ export function executeHitlApprovalTransaction(
     }
 
     if (input.decision === 'REJECTED') {
+      const rejectedCandidateId = decisionSet
+        ? (input.selectedCandidateId ?? plan.selected_candidate_id ?? decisionSet.selectedCandidateId ?? null)
+        : null;
       db.prepare(
         `UPDATE recovery_plans
-         SET state = 'REJECTED', pending_interrupt_id = NULL, updated_at = ?
+         SET state = 'REJECTED', pending_interrupt_id = NULL, updated_at = ?,
+             decision_set_json = COALESCE(?, decision_set_json)
          WHERE id = ?`,
-      ).run(nowIso, plan.id);
+      ).run(
+        nowIso,
+        decisionSet ? JSON.stringify({ ...decisionSet, status: 'REJECTED', updatedAt: nowIso } satisfies DecisionSetDto) : null,
+        plan.id,
+      );
 
       if (originalOrder) {
         db.prepare(
@@ -474,18 +528,19 @@ export function executeHitlApprovalTransaction(
       db.prepare(
         `INSERT INTO approvals (
           id, plan_id, revision, plan_hash, actor_id, actor_role, decision, reason,
-          idempotency_key, operation_fingerprint, created_order_ids_json, decided_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'REJECTED', ?, ?, ?, '[]', ?)`,
+          idempotency_key, operation_fingerprint, created_order_ids_json, selected_candidate_id, decided_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'REJECTED', ?, ?, ?, '[]', ?, ?)`,
       ).run(
         `apr-${randomUUID()}`,
         plan.id,
         plan.revision,
-        plan.plan_hash,
+        input.expectedPlanHash,
         input.actorId,
         input.actorRole,
         input.reason ?? null,
         input.idempotencyKey,
         operationFingerprint,
+        rejectedCandidateId,
         nowIso,
       );
 
@@ -498,7 +553,13 @@ export function executeHitlApprovalTransaction(
           actorId: input.actorId,
           eventType: 'HITL_REJECTED',
           summary: `Plan ${plan.id} rev ${plan.revision} rejected by ${input.actorRole}; no alternate plan authorized`,
-          redactedPayload: { planId: plan.id, revision: plan.revision, actorRole: input.actorRole, workflowMode: mode },
+          redactedPayload: {
+            planId: plan.id,
+            revision: plan.revision,
+            actorRole: input.actorRole,
+            workflowMode: mode,
+            ...(decisionSet ? { decisionSetId: decisionSet.decisionSetId, selectedCandidateId: rejectedCandidateId } : {}),
+          },
         },
         nowIso,
       );
@@ -510,14 +571,53 @@ export function executeHitlApprovalTransaction(
         planId: plan.id,
         revision: plan.revision,
         decision: 'REJECTED',
+        ...(decisionSet ? { selectedCandidateId: rejectedCandidateId } : {}),
       };
     }
 
+    // 3b. Decision-set mode: resolve and gate the human-selected executable candidate.
+    let candidate: DecisionCandidateDto | null = null;
+    if (decisionSet) {
+      const targetId = input.selectedCandidateId ?? plan.selected_candidate_id ?? decisionSet.selectedCandidateId;
+      if (!targetId) {
+        throw new Error(`CANDIDATE_NOT_IN_DECISION_SET: no candidate selected in decision set "${decisionSet.decisionSetId}"`);
+      }
+      candidate = decisionSet.candidates.find((c) => c.candidateId === targetId) ?? null;
+      if (!candidate) {
+        const indicative = (decisionSet.indicativeFavorites ?? []).some((c) => c.candidateId === targetId);
+        throw new Error(
+          indicative
+            ? `CANDIDATE_NOT_EXECUTABLE: candidate "${targetId}" is an indicative alternative and must be confirmed first`
+            : `CANDIDATE_NOT_IN_DECISION_SET: candidate "${targetId}" is not part of decision set "${decisionSet.decisionSetId}"`,
+        );
+      }
+      if (!candidate.executable || !candidate.plan.confirmed || candidate.plan.isBenchmark) {
+        throw new Error(
+          `CANDIDATE_NOT_EXECUTABLE: candidate "${candidate.candidateId}" (${candidate.planKey}) is not executable${candidate.nonExecutableReason ? `: ${candidate.nonExecutableReason}` : ''}`,
+        );
+      }
+      if (candidate.revision !== plan.revision || candidate.planHash !== input.expectedPlanHash) {
+        throw new Error('PLAN_REVISION_STALE: revision or planHash no longer matches current plan');
+      }
+      if (candidate.complianceStatus !== 'PASS') {
+        throw new Error(
+          `COMPLIANCE_BLOCKED: candidate "${candidate.candidateId}" (${candidate.planKey}) has compliance status "${candidate.complianceStatus}"`,
+        );
+      }
+      if (
+        candidate.complianceSnapshotHash !== decisionSet.complianceSnapshotHash ||
+        (input.expectedComplianceSnapshotHash !== undefined && input.expectedComplianceSnapshotHash !== decisionSet.complianceSnapshotHash)
+      ) {
+        throw new Error(`COMPLIANCE_STALE: compliance snapshot changed after candidate "${candidate.candidateId}" was evaluated`);
+      }
+      assertOfferNotExpired(candidate.expiresAt, nowMs);
+    }
+
     // 4. Plan-level expiration validation (strict single-clock)
-    if (!plan.expires_at) {
+    if (!plan.expires_at && !candidate) {
       throw new Error('INVALID_EXPIRY_TIMESTAMP: recovery plan has no expires_at timestamp');
     }
-    assertOfferNotExpired(plan.expires_at, nowMs);
+    if (plan.expires_at) assertOfferNotExpired(plan.expires_at, nowMs);
 
     // 5. RECOVERY: original PO release evidence validation
     let releaseEvidence: ReleaseEvidence | null = null;
@@ -532,10 +632,12 @@ export function executeHitlApprovalTransaction(
     }
 
     // 6. Revalidate every winning plan line against live CONFIRMED offers in DB
-    if (!plan.winning_plan_json) {
+    if (!candidate && !plan.winning_plan_json) {
       throw new Error(`WINNING_PLAN_MISSING: recovery plan "${plan.id}" has no winning plan`);
     }
-    const winningPlan = JSON.parse(plan.winning_plan_json) as EvaluatedPlan;
+    // Decision-set mode commits ONLY the selected candidate; legacy mode commits winning_plan_json.
+    const winningPlan = candidate ? candidate.plan : (JSON.parse(plan.winning_plan_json!) as EvaluatedPlan);
+    const boundFingerprint = candidate ? candidate.offerTermsFingerprint : plan.offer_terms_fingerprint;
     if (winningPlan.isBenchmark) {
       throw new Error('INVALID_LINE_SUPPLIER: benchmark A cannot be committed as a replacement order');
     }
@@ -627,10 +729,10 @@ export function executeHitlApprovalTransaction(
     }
 
     // 9. Offer-terms fingerprint bound at plan creation must still match the live DB terms.
-    if (!plan.offer_terms_fingerprint) {
+    if (!boundFingerprint) {
       throw new Error(`OFFER_TERMS_FINGERPRINT_MISSING: plan "${plan.id}" has no bound offer-terms fingerprint`);
     }
-    if (computeOfferTermsFingerprint(boundOffers) !== plan.offer_terms_fingerprint) {
+    if (computeOfferTermsFingerprint(boundOffers) !== boundFingerprint) {
       throw new Error(
         `OFFER_TERMS_CHANGED: confirmed offer terms changed after plan "${plan.id}" rev ${plan.revision} was created`,
       );
@@ -713,26 +815,42 @@ export function executeHitlApprovalTransaction(
 
     db.prepare(
       `UPDATE recovery_plans
-       SET state = 'COMMITTED_LOCAL', pending_interrupt_id = NULL, updated_at = ?
+       SET state = 'COMMITTED_LOCAL', pending_interrupt_id = NULL, updated_at = ?,
+           selected_candidate_id = COALESCE(?, selected_candidate_id),
+           decision_set_json = COALESCE(?, decision_set_json)
        WHERE id = ?`,
-    ).run(nowIso, plan.id);
+    ).run(
+      nowIso,
+      candidate?.candidateId ?? null,
+      decisionSet && candidate
+        ? JSON.stringify({
+            ...decisionSet,
+            status: 'COMMITTED',
+            selectedCandidateId: candidate.candidateId,
+            committedCandidateId: candidate.candidateId,
+            updatedAt: nowIso,
+          } satisfies DecisionSetDto)
+        : null,
+      plan.id,
+    );
 
     db.prepare(
       `INSERT INTO approvals (
         id, plan_id, revision, plan_hash, actor_id, actor_role, decision, reason,
-        idempotency_key, operation_fingerprint, created_order_ids_json, decided_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 'APPROVED', ?, ?, ?, ?, ?)`,
+        idempotency_key, operation_fingerprint, created_order_ids_json, selected_candidate_id, decided_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'APPROVED', ?, ?, ?, ?, ?, ?)`,
     ).run(
       `apr-${randomUUID()}`,
       plan.id,
       plan.revision,
-      plan.plan_hash,
+      input.expectedPlanHash,
       input.actorId,
       input.actorRole,
       input.reason ?? null,
       input.idempotencyKey,
       operationFingerprint,
       JSON.stringify(createdOrderIds),
+      candidate?.candidateId ?? null,
       nowIso,
     );
 
@@ -752,6 +870,9 @@ export function executeHitlApprovalTransaction(
           actorRole: input.actorRole,
           landedCostCents: recomputedLandedCostCents,
           createdOrderIds,
+          ...(candidate && decisionSet
+            ? { decisionSetId: decisionSet.decisionSetId, selectedCandidateId: candidate.candidateId, planKey: candidate.planKey }
+            : {}),
         },
       },
       nowIso,
@@ -764,11 +885,237 @@ export function executeHitlApprovalTransaction(
       planId: plan.id,
       revision: plan.revision,
       decision: 'APPROVED',
+      ...(candidate ? { selectedCandidateId: candidate.candidateId } : {}),
     };
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Continuum decision sets, buyer preferences & regulatory invalidation (#46)
+// ---------------------------------------------------------------------------
+
+const SUPPLIER_IDS: ReadonlySet<string> = new Set(['B', 'C', 'D']);
+
+function normalizePreferences(raw: unknown): BuyerPreferences | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as { favoriteSupplierIds?: unknown; trustedOnly?: unknown };
+  if (!Array.isArray(value.favoriteSupplierIds)) return null;
+  const favorites = [...new Set(value.favoriteSupplierIds.filter((id): id is SupplierId => typeof id === 'string' && SUPPLIER_IDS.has(id)))].sort();
+  return { favoriteSupplierIds: favorites, trustedOnly: value.trustedOnly === true };
+}
+
+/** Persisted buyer preferences for a request, falling back to the synthetic profile defaults. */
+export function readBuyerPreferences(db: DatabaseSync, requestId: string = SEEDED_REQUEST_ID): BuyerPreferences {
+  const row = db.prepare('SELECT preferences_json FROM requests WHERE id = ?').get(requestId) as { preferences_json: string } | undefined;
+  return normalizePreferences(parseJson<unknown>(row?.preferences_json, null)) ?? defaultBuyerPreferences();
+}
+
+export function saveBuyerPreferences(
+  db: DatabaseSync,
+  input: { requestId: string; preferences: BuyerPreferences; nowIso?: string },
+): BuyerPreferences {
+  const preferences = normalizePreferences(input.preferences);
+  if (!preferences) throw new Error('INVALID_PREFERENCES: favoriteSupplierIds must be an array of B, C or D');
+  const result = db
+    .prepare('UPDATE requests SET preferences_json = ?, updated_at = ? WHERE id = ?')
+    .run(JSON.stringify(preferences), input.nowIso ?? new Date().toISOString(), input.requestId);
+  if (Number(result.changes) === 0) throw new Error(`REQUEST_NOT_FOUND: request "${input.requestId}" does not exist`);
+  return preferences;
+}
+
+function latestPlanForThread(db: DatabaseSync, threadId: string): PlanRow | undefined {
+  return db
+    .prepare('SELECT * FROM recovery_plans WHERE thread_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1')
+    .get(threadId) as PlanRow | undefined;
+}
+
+/**
+ * Deterministic preference re-ranking (zero LLM, zero A2A): flags candidates that use favorite suppliers,
+ * tags the best favorite-using executable candidate as TRUSTED_ALTERNATIVE and orders favorites first among
+ * equals. It never changes executability, prices, hashes or the optimizer's recommendation.
+ */
+export function rerankDecisionSetForPreferences(decisionSet: DecisionSetDto, preferences: BuyerPreferences, nowIso: string): DecisionSetDto {
+  const favorites = new Set(preferences.favoriteSupplierIds);
+  const tag = (c: DecisionCandidateDto): DecisionCandidateDto => {
+    const matched = [...new Set(c.plan.lines.map((l) => l.supplierId).filter((id): id is SupplierId => id !== 'A_MANUAL' && favorites.has(id)))];
+    return {
+      ...c,
+      usesFavoriteSupplier: matched.length > 0,
+      trustedSuppliersMatched: matched,
+      categories: c.categories.filter((cat) => cat !== 'TRUSTED_ALTERNATIVE'),
+      plan: { ...c.plan, usesFavoriteSupplier: matched.length > 0 },
+    };
+  };
+  const candidates = decisionSet.candidates.map(tag);
+  const trusted = candidates
+    .filter((c) => c.usesFavoriteSupplier && c.executable)
+    .sort((a, b) => a.plan.economicCostCents - b.plan.economicCostCents)[0];
+  if (trusted) trusted.categories = [...trusted.categories, 'TRUSTED_ALTERNATIVE'];
+  const rank = (c: DecisionCandidateDto) =>
+    (c.candidateId === decisionSet.recommendedCandidateId ? 0 : 2) + (c.usesFavoriteSupplier ? 0 : 1) + (preferences.trustedOnly && !c.usesFavoriteSupplier ? 10 : 0);
+  candidates.sort((a, b) => rank(a) - rank(b) || a.plan.economicCostCents - b.plan.economicCostCents);
+  return {
+    ...decisionSet,
+    candidates,
+    indicativeFavorites: (decisionSet.indicativeFavorites ?? []).map(tag),
+    favoriteSupplierIds: [...favorites].sort() as SupplierId[],
+    trustedOnly: preferences.trustedOnly === true,
+    updatedAt: nowIso,
+  };
+}
+
+/** Saves preferences and re-ranks the thread's open decision set in place. Returns the stored preferences. */
+export function applyBuyerPreferencesToThread(
+  db: DatabaseSync,
+  input: { threadId?: string; requestId?: string; preferences: BuyerPreferences; nowIso?: string },
+): BuyerPreferences {
+  const nowIso = input.nowIso ?? new Date().toISOString();
+  const plan = input.threadId ? latestPlanForThread(db, input.threadId) : undefined;
+  const requestId = plan?.request_id ?? input.requestId ?? SEEDED_REQUEST_ID;
+  return inTransaction(db, () => {
+    const saved = saveBuyerPreferences(db, { requestId, preferences: input.preferences, nowIso });
+    if (plan?.decision_set_json) {
+      const reranked = rerankDecisionSetForPreferences(JSON.parse(plan.decision_set_json) as DecisionSetDto, saved, nowIso);
+      db.prepare('UPDATE recovery_plans SET decision_set_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(reranked), nowIso, plan.id);
+    }
+    insertAuditRow(
+      db,
+      {
+        runId: plan?.run_id ?? 'preferences',
+        planId: plan?.id ?? null,
+        actorType: 'user',
+        actorId: 'buyer',
+        eventType: 'BUYER_PREFERENCES_UPDATED',
+        summary: `Favorite suppliers: ${saved.favoriteSupplierIds.join(', ') || 'none'}${saved.trustedOnly ? ' · trusted only' : ''}`,
+        redactedPayload: { ...saved },
+      },
+      nowIso,
+    );
+    return saved;
+  });
+}
+
+/**
+ * Human selection of a decision-set candidate (executable for approval, or inspect-only). Validates the
+ * decision set is OPEN, the revision matches and the candidate belongs to the set; audits the selection.
+ */
+export function selectDecisionCandidate(
+  db: DatabaseSync,
+  input: { planId: string; decisionSetId: string; candidateId: string; expectedRevision: number; actorId: string; nowMs?: number },
+): { selectedCandidateId: string; executable: boolean } {
+  const nowIso = new Date(input.nowMs ?? Date.now()).toISOString();
+  return inTransaction(db, () => {
+    const plan = db.prepare('SELECT * FROM recovery_plans WHERE id = ?').get(input.planId) as PlanRow | undefined;
+    if (!plan) throw new Error(`PLAN_NOT_FOUND: recovery plan "${input.planId}" does not exist`);
+    if (!plan.decision_set_json) throw new Error(`DECISION_SET_MISSING: plan "${plan.id}" has no decision set`);
+    const decisionSet = JSON.parse(plan.decision_set_json) as DecisionSetDto;
+    if (decisionSet.status !== 'OPEN') throw new Error(`DECISION_SET_CLOSED: decision set "${decisionSet.decisionSetId}" is ${decisionSet.status}`);
+    if (decisionSet.decisionSetId !== input.decisionSetId) {
+      throw new Error(`DECISION_SET_MISMATCH: decision set "${input.decisionSetId}" is not the open decision set for plan "${plan.id}"`);
+    }
+    if (plan.revision !== input.expectedRevision || decisionSet.revision !== input.expectedRevision) {
+      throw new Error('PLAN_REVISION_STALE: revision or planHash no longer matches current plan');
+    }
+    const candidate = [...decisionSet.candidates, ...(decisionSet.indicativeFavorites ?? [])].find((c) => c.candidateId === input.candidateId);
+    if (!candidate) {
+      throw new Error(`CANDIDATE_NOT_IN_DECISION_SET: candidate "${input.candidateId}" is not part of decision set "${decisionSet.decisionSetId}"`);
+    }
+    const updated: DecisionSetDto = { ...decisionSet, selectedCandidateId: candidate.candidateId, updatedAt: nowIso };
+    db.prepare('UPDATE recovery_plans SET selected_candidate_id = ?, decision_set_json = ?, updated_at = ? WHERE id = ?').run(
+      candidate.candidateId,
+      JSON.stringify(updated),
+      nowIso,
+      plan.id,
+    );
+    insertAuditRow(
+      db,
+      {
+        runId: plan.run_id,
+        planId: plan.id,
+        actorType: 'user',
+        actorId: input.actorId,
+        eventType: 'HUMAN_SELECTED_CANDIDATE',
+        summary: `Selected ${candidate.planKey} (${candidate.executable ? 'approvable' : 'inspection only'})`,
+        redactedPayload: { decisionSetId: decisionSet.decisionSetId, candidateId: candidate.candidateId, planKey: candidate.planKey, executable: candidate.executable },
+      },
+      nowIso,
+    );
+    return { selectedCandidateId: candidate.candidateId, executable: candidate.executable };
+  });
+}
+
+/**
+ * Mid-flight regulatory update: atomically bumps the plan revision, supersedes the old interrupt (so any
+ * pending approval for the old revision fails closed), persists the revised compliance & decision set and audits it.
+ */
+export function invalidateDecisionSetForRegulatoryUpdate(
+  db: DatabaseSync,
+  input: {
+    planId: string;
+    reason: string;
+    newRevision: number;
+    newComplianceJson: PersistedComplianceState;
+    newDecisionSetJson: DecisionSetDto;
+    newInterruptId: string | null;
+    newPlanHash: string | null;
+    newOfferTermsFingerprint: string | null;
+    newExpiresAt: string | null;
+    nowIso?: string;
+  },
+): void {
+  const nowIso = input.nowIso ?? new Date().toISOString();
+  inTransaction(db, () => {
+    const plan = db.prepare('SELECT * FROM recovery_plans WHERE id = ?').get(input.planId) as PlanRow | undefined;
+    if (!plan) throw new Error(`PLAN_NOT_FOUND: recovery plan "${input.planId}" does not exist`);
+    if (plan.state === 'COMMITTED_LOCAL' || plan.state === 'REJECTED') {
+      throw new Error(`PLAN_STATE_INVALID: plan "${plan.id}" is already ${plan.state}`);
+    }
+    if (input.newRevision <= plan.revision) {
+      throw new Error(`PLAN_REVISION_STALE: new revision ${input.newRevision} must be greater than ${plan.revision}`);
+    }
+    const selected = input.newDecisionSetJson.selectedCandidateId ?? input.newDecisionSetJson.recommendedCandidateId ?? null;
+    db.prepare(
+      `UPDATE recovery_plans
+       SET revision = ?, compliance_json = ?, decision_set_json = ?, pending_interrupt_id = ?, plan_hash = ?,
+           offer_terms_fingerprint = ?, expires_at = ?, selected_candidate_id = ?,
+           state = CASE WHEN ? IS NULL THEN state ELSE 'AWAITING_APPROVAL' END, updated_at = ?
+       WHERE id = ?`,
+    ).run(
+      input.newRevision,
+      JSON.stringify(input.newComplianceJson),
+      JSON.stringify(input.newDecisionSetJson),
+      input.newInterruptId,
+      input.newPlanHash,
+      input.newOfferTermsFingerprint,
+      input.newExpiresAt,
+      selected,
+      input.newInterruptId,
+      nowIso,
+      plan.id,
+    );
+    insertAuditRow(
+      db,
+      {
+        runId: plan.run_id,
+        planId: plan.id,
+        actorType: 'system',
+        actorId: 'compliance-engine',
+        eventType: 'REGULATORY_UPDATE_INVALIDATION',
+        summary: `Revision ${plan.revision} → ${input.newRevision}: ${input.reason}`,
+        redactedPayload: {
+          previousRevision: plan.revision,
+          newRevision: input.newRevision,
+          supersededInterruptId: plan.pending_interrupt_id,
+          complianceSnapshotHash: input.newComplianceJson.complianceSnapshotHash,
+          activeRegulatoryUpdateIds: input.newComplianceJson.activeRegulatoryUpdateIds ?? [],
+        },
+      },
+      nowIso,
+    );
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -790,6 +1137,17 @@ const AUDIT_EVENT_STEP: Record<string, RecoveryWorkflowState> = {
   HITL_REJECTED: 'REJECTED',
 };
 
+/** The executable candidate an approval would bind to: the human selection, else the recommendation. */
+export function activeApprovalCandidate(decisionSet: DecisionSetDto | null, selectedCandidateId: string | null): DecisionCandidateDto | null {
+  if (!decisionSet) return null;
+  const executable = decisionSet.candidates.filter((c) => c.executable);
+  return (
+    executable.find((c) => c.candidateId === (selectedCandidateId ?? decisionSet.selectedCandidateId)) ??
+    executable.find((c) => c.candidateId === decisionSet.recommendedCandidateId) ??
+    null
+  );
+}
+
 function rebuildPendingInterrupt(
   plan: PlanRow,
   winningPlan: EvaluatedPlan | null,
@@ -797,8 +1155,32 @@ function rebuildPendingInterrupt(
   metrics: PlanMetrics,
   request: RequestConfig,
   initialOrderCode: string | null,
+  decisionSet: DecisionSetDto | null = null,
 ): PendingInterruptDto | null {
   if (!plan.pending_interrupt_id) return null;
+
+  if (plan.state === 'AWAITING_APPROVAL' && decisionSet) {
+    const selected = activeApprovalCandidate(decisionSet, plan.selected_candidate_id);
+    const target = selected?.plan ?? winningPlan;
+    if (target) {
+      const requiredRole = selected?.requiredRole ?? requiredRoleForAmount(target.landedCostCents, request.achizitorApprovalLimitCents);
+      return {
+        id: plan.pending_interrupt_id,
+        reason: 'hitl_plan_approval',
+        message: `Approve ${target.planKey} (€${(target.landedCostCents / 100).toLocaleString('en-US')}) — requires ${requiredRole}.`,
+        planId: plan.id,
+        revision: plan.revision,
+        planHash: selected?.planHash ?? plan.plan_hash ?? undefined,
+        requiredRole,
+        landedCostCents: target.landedCostCents,
+        expiresAt: selected?.expiresAt ?? plan.expires_at ?? undefined,
+        decisionSetId: decisionSet.decisionSetId,
+        selectedCandidateId: selected?.candidateId ?? null,
+        executableCandidateIds: decisionSet.candidates.filter((c) => c.executable).map((c) => c.candidateId),
+        complianceSnapshotHash: decisionSet.complianceSnapshotHash,
+      };
+    }
+  }
 
   if (plan.state === 'AWAITING_APPROVAL' && winningPlan) {
     const requiredRole =
@@ -990,6 +1372,8 @@ export function createRepository(db: DatabaseSync, clock: () => Date = () => new
             originMetadata: offer.originMetadata,
             negotiationHistory: offer.negotiationHistory,
             confirmation: offer.confirmation,
+            compliance: offer.compliance,
+            evidenceDocuments: offer.evidenceDocuments,
           };
           upsert.run(
             offer.id,
@@ -1030,9 +1414,13 @@ export function createRepository(db: DatabaseSync, clock: () => Date = () => new
         `INSERT INTO recovery_plans (
           id, run_id, thread_id, request_id, parent_order_id, workflow_mode, raw_notice, diagnosis_json,
           state, revision, plan_hash, pending_interrupt_id, winning_plan_json, alternatives_json,
-          metrics_json, offer_terms_fingerprint, expires_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          metrics_json, offer_terms_fingerprint, decision_set_json, selected_candidate_id, compliance_json,
+          expires_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
+          decision_set_json = CASE WHEN ? = 1 THEN excluded.decision_set_json ELSE recovery_plans.decision_set_json END,
+          selected_candidate_id = CASE WHEN ? = 1 THEN excluded.selected_candidate_id ELSE recovery_plans.selected_candidate_id END,
+          compliance_json = CASE WHEN ? = 1 THEN excluded.compliance_json ELSE recovery_plans.compliance_json END,
           diagnosis_json = excluded.diagnosis_json,
           state = excluded.state,
           revision = excluded.revision,
@@ -1061,10 +1449,38 @@ export function createRepository(db: DatabaseSync, clock: () => Date = () => new
         JSON.stringify(plan.alternatives ?? []),
         plan.metrics ? JSON.stringify(plan.metrics) : null,
         plan.offerTermsFingerprint ?? null,
+        plan.decisionSet ? JSON.stringify(plan.decisionSet) : null,
+        plan.selectedCandidateId ?? plan.decisionSet?.selectedCandidateId ?? null,
+        plan.complianceState ? JSON.stringify(plan.complianceState) : null,
         plan.expiresAt,
         ts,
         ts,
+        plan.decisionSet !== undefined ? 1 : 0,
+        plan.selectedCandidateId !== undefined || plan.decisionSet !== undefined ? 1 : 0,
+        plan.complianceState !== undefined ? 1 : 0,
       );
+    },
+
+    getBuyerPreferences(requestId?: string): BuyerPreferences {
+      return readBuyerPreferences(db, requestId ?? SEEDED_REQUEST_ID);
+    },
+
+    saveBuyerPreferences(preferences: BuyerPreferences, requestId?: string): void {
+      saveBuyerPreferences(db, { requestId: requestId ?? SEEDED_REQUEST_ID, preferences, nowIso: nowIso() });
+    },
+
+    selectDecisionCandidate(input): CarbonClearUiState {
+      const planRow = latestPlanForThread(db, input.threadId);
+      if (!planRow) throw new Error(`PLAN_NOT_FOUND: thread "${input.threadId}" has no recovery plan`);
+      selectDecisionCandidate(db, {
+        planId: planRow.id,
+        decisionSetId: input.decisionSetId,
+        candidateId: input.candidateId,
+        expectedRevision: input.expectedRevision,
+        actorId: input.actorId,
+        nowMs: clock().getTime(),
+      });
+      return this.buildUiStateSnapshot(input.threadId);
     },
 
     appendAuditLog(entry): void {
@@ -1109,6 +1525,14 @@ export function createRepository(db: DatabaseSync, clock: () => Date = () => new
           pendingInterrupt: null,
           timeline: [],
           a2aTranscript: [],
+          scenarioId: 'v4_frozen',
+          decisionSet: null,
+          selectedCandidateId: null,
+          supplierProfiles: loadSupplierProfiles(),
+          preferences: readBuyerPreferences(db, request.id),
+          complianceByOfferId: {},
+          regulatoryAlerts: [],
+          catalogMeta: catalogMetadata(),
         };
       }
 
@@ -1117,6 +1541,8 @@ export function createRepository(db: DatabaseSync, clock: () => Date = () => new
       const winningPlan = parseJson<EvaluatedPlan | null>(plan.winning_plan_json, null);
       const alternatives = parseJson<EvaluatedPlan[]>(plan.alternatives_json, []);
       const metrics = parseJson<PlanMetrics>(plan.metrics_json, {});
+      const decisionSet = parseJson<DecisionSetDto | null>(plan.decision_set_json, null);
+      const compliance = parseJson<PersistedComplianceState | null>(plan.compliance_json, null);
 
       const initialOrderRow = plan.parent_order_id
         ? (db.prepare('SELECT * FROM orders WHERE id = ?').get(plan.parent_order_id) as OrderRow | undefined)
@@ -1175,9 +1601,18 @@ export function createRepository(db: DatabaseSync, clock: () => Date = () => new
           metrics,
           request,
           initialOrder?.orderCode ?? null,
+          decisionSet,
         ),
         timeline: buildTimelineFromAudit(auditRows),
         a2aTranscript,
+        scenarioId: compliance?.scenarioId ?? 'v4_frozen',
+        decisionSet,
+        selectedCandidateId: plan.selected_candidate_id ?? decisionSet?.selectedCandidateId ?? null,
+        supplierProfiles: loadSupplierProfiles(),
+        preferences: readBuyerPreferences(db, plan.request_id),
+        complianceByOfferId: compliance?.complianceByOfferId ?? {},
+        regulatoryAlerts: compliance?.regulatoryAlerts ?? [],
+        catalogMeta: compliance?.catalogMeta ?? catalogMetadata(),
       };
     },
   };

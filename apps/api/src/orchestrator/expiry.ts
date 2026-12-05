@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { DecisionCandidateDto, DecisionSetDto } from '@carbonclear/shared';
 import {
   assertOfferNotExpired,
   computeExpiryIso,
@@ -51,6 +52,27 @@ export function simulateQuoteExpiryInDb(
        SET expires_at = ?, updated_at = ?
        WHERE run_id = ? AND state = 'AWAITING_APPROVAL'`,
     ).run(expiredAtIso, nowIso, runId);
+
+    // Continuum decision sets (#46): expire every cached candidate timestamp coherently, so the UI
+    // and the HITL transaction agree (the transaction also re-checks live offer expiry regardless).
+    const plans = db
+      .prepare(`SELECT id, decision_set_json FROM recovery_plans WHERE run_id = ? AND decision_set_json IS NOT NULL`)
+      .all(runId) as Array<{ id: string; decision_set_json: string }>;
+    for (const row of plans) {
+      const decisionSet = JSON.parse(row.decision_set_json) as DecisionSetDto;
+      const expire = (c: DecisionCandidateDto): DecisionCandidateDto => ({
+        ...c,
+        expiresAt: expiredAtIso,
+        plan: { ...c.plan, lines: c.plan.lines.map((l) => (l.expiresAt ? { ...l, expiresAt: expiredAtIso } : l)) },
+      });
+      const updated: DecisionSetDto = {
+        ...decisionSet,
+        candidates: decisionSet.candidates.map(expire),
+        indicativeFavorites: (decisionSet.indicativeFavorites ?? []).map(expire),
+        updatedAt: nowIso,
+      };
+      db.prepare('UPDATE recovery_plans SET decision_set_json = ? WHERE id = ?').run(JSON.stringify(updated), row.id);
+    }
 
     db.exec('COMMIT');
     return {
