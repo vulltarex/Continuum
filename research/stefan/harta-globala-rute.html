@@ -1,0 +1,1100 @@
+<title>Harta globală a rutelor de metal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: panou de control sus (destinație, metal, scenariu), apoi strâmtorile ca „semafoare” comutabile, apoi tabelele generate de motorul de rute */
+:root{
+  --bg:#f2f4f6; --surface:#ffffff; --sunk:#e7ebef; --fg:#17202a; --muted:#56626e; --line:#d2d9e0;
+  --accent:#1f5f8b; --accent-soft:#dbe8f2; --hazard:#b97c00;
+  --ok:#2f7d4f; --ok-bg:#dff1e6; --warn:#a0620a; --warn-bg:#fbeccd; --bad:#b3362c; --bad-bg:#f8dcd8;
+  --f-display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f151b; --surface:#16202a; --sunk:#1c2833; --fg:#e4eaf0; --muted:#97a5b2; --line:#2a3846;
+  --accent:#6fb0dc; --accent-soft:#1d3346; --hazard:#e5b23a;
+  --ok:#6cc48f; --ok-bg:#16301f; --warn:#e5a94a; --warn-bg:#36280f; --bad:#f08279; --bad-bg:#3a1a17; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f151b; --surface:#16202a; --sunk:#1c2833; --fg:#e4eaf0; --muted:#97a5b2; --line:#2a3846;
+  --accent:#6fb0dc; --accent-soft:#1d3346; --hazard:#e5b23a;
+  --ok:#6cc48f; --ok-bg:#16301f; --warn:#e5a94a; --warn-bg:#36280f; --bad:#f08279; --bad-bg:#3a1a17; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 64px}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:clamp(28px,4.2vw,44px);font-weight:800;letter-spacing:-.01em}
+h2{font-size:clamp(20px,2.5vw,26px);font-weight:700}
+h3{font-size:16px;font-weight:700}
+p{margin:0;max-width:76ch}
+a{color:var(--accent)}
+code,.mono{font-family:var(--f-mono)}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+header.top{padding-top:40px;display:flex;flex-direction:column;gap:14px;border-bottom:3px solid var(--fg);padding-bottom:22px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--muted);font-size:13px}
+.tag{font-family:var(--f-mono);font-size:10.5px;padding:0 5px;border-radius:3px;border:1px solid var(--line);white-space:nowrap;color:var(--muted)}
+.tag.v{color:var(--ok);border-color:var(--ok)} .tag.e{color:var(--warn);border-color:var(--warn)} .tag.q{color:var(--bad);border-color:var(--bad)}
+section{display:flex;flex-direction:column;gap:14px}
+.sec-head{display:flex;flex-direction:column;gap:6px;border-left:4px solid var(--accent);padding-left:14px}
+.q{font-family:var(--f-mono);font-size:12px;color:var(--accent);letter-spacing:.05em;text-transform:uppercase}
+.note{background:var(--accent-soft);border-radius:6px;padding:12px 14px;font-size:14px;max-width:none}
+.warnbox{background:var(--warn-bg);border-left:4px solid var(--warn);border-radius:4px;padding:12px 14px;font-size:14px;max-width:none}
+.panel{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:end;box-shadow:0 6px 18px -14px rgba(0,0,0,.4)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.ctl{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ctl label{font-family:var(--f-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+select,input[type=number]{font:500 14px var(--f-body);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:6px 8px;max-width:100%}
+input[type=number]{width:110px}
+input[type=range]{accent-color:var(--accent);width:150px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg button{font:500 13px var(--f-mono);background:transparent;color:var(--fg);border:0;padding:6px 11px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--surface)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chokes{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.ck{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.ck.closed{border-color:var(--bad);background:linear-gradient(0deg,var(--bad-bg),var(--bad-bg)) padding-box}
+.ck-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ck h3{font-size:14.5px}
+.ck p{font-size:12.5px;color:var(--muted)}
+.ck .who{font-size:12px}
+.ck button{font:500 12px var(--f-mono);border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:4px;padding:3px 8px;cursor:pointer;white-space:nowrap}
+.ck button[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:var(--surface)}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;background:var(--sunk);padding:8px 9px;white-space:nowrap;position:sticky;top:0}
+td{padding:8px 9px;border-top:1px solid var(--line);vertical-align:top}
+td.num{text-align:right;white-space:nowrap}
+tr.eu td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+tr.top1 td{background:color-mix(in srgb,var(--ok-bg) 55%,transparent)}
+.risk{display:inline-flex;align-items:center;gap:5px;font-family:var(--f-mono);font-size:11.5px;font-weight:500;padding:1px 7px;border-radius:999px;white-space:nowrap}
+.r-ok{background:var(--ok-bg);color:var(--ok)} .r-warn{background:var(--warn-bg);color:var(--warn)} .r-bad{background:var(--bad-bg);color:var(--bad)}
+.risk::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.path{font-size:12px;color:var(--fg);max-width:46ch}
+.path .ckn{font-family:var(--f-mono);font-size:10.5px;padding:0 4px;border-radius:3px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.sub{font-size:11.5px;color:var(--muted)}
+.bk{font-size:12px}
+.bk.none{color:var(--bad)}
+.pill{font-family:var(--f-mono);font-size:10.5px;padding:0 5px;border-radius:3px;white-space:nowrap}
+.pill.eu{background:var(--accent-soft);color:var(--accent)} .pill.nx{background:var(--warn-bg);color:var(--warn)} .pill.ex{background:var(--ok-bg);color:var(--ok)}
+.matrix td{white-space:nowrap}
+.matrix td small{display:block;color:var(--muted);font-size:10.5px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:13.5px}
+.formula{font-family:var(--f-mono);font-size:12.5px;background:var(--surface);border:1px dashed var(--line);border-radius:6px;padding:14px;overflow-x:auto;white-space:pre;line-height:1.7}
+.src{font-size:12.5px;color:var(--muted);columns:2 320px;column-gap:28px}
+.src p{break-inside:avoid;margin-bottom:8px;max-width:none}
+.src a{word-break:break-word}
+.status{font-size:13px;color:var(--muted)}
+.status b{color:var(--fg)}
+.preset{font:500 12.5px var(--f-body);border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:5px 12px;cursor:pointer}
+.preset[aria-pressed="true"]{background:var(--fg);color:var(--surface);border-color:var(--fg)}
+.controls{background:transparent}
+.ebar{display:grid;grid-template-columns:minmax(90px,120px) 1fr;gap:8px;align-items:center;font-size:12.5px}
+.etrack{position:relative;height:18px;background:var(--sunk);border-radius:3px}
+.efob{position:absolute;left:0;top:0;bottom:0;background:var(--hazard);border-radius:3px 0 0 3px}
+.ecb{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--hazard) 35%,transparent);border:1px dashed var(--hazard);border-left:0}
+.eline{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--accent)}
+.elab{position:absolute;left:4px;top:1px;font-family:var(--f-mono);font-size:10.5px;color:var(--fg);background:var(--surface);padding:0 4px;border-radius:2px}
+#euBars{display:flex;flex-direction:column;gap:5px}
+.lane{display:grid;grid-template-columns:86px 1fr auto;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.lane.primary{border-color:var(--ok);box-shadow:inset 4px 0 0 var(--ok)}
+.lane .lv{font-family:var(--f-display);font-weight:800;font-size:14px;color:var(--accent)}
+.lane .nodes{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0}
+.lane .money{text-align:right;font-family:var(--f-mono);font-size:12.5px;white-space:nowrap}
+.nd{display:inline-flex;flex-direction:column;font-size:12px;padding:3px 8px;border-radius:5px;border:1px solid var(--line);background:var(--bg);line-height:1.25}
+.nd small{font-size:10.5px;color:var(--muted);font-family:var(--f-mono)}
+.nd.o{border-color:var(--hazard)} .nd.c{border-style:dashed} .nd.c.x{border-color:var(--bad);color:var(--bad);text-decoration:line-through}
+.nd.p{border-color:var(--accent)} .nd.d{background:var(--fg);color:var(--surface);border-color:var(--fg)}
+.ar{color:var(--muted);font-size:12px}
+@media (max-width:640px){.lane{grid-template-columns:1fr}.lane .money{text-align:left}}
+.step{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px}
+.step .lv{font-family:var(--f-display);font-weight:800;font-size:20px;color:var(--accent);text-align:center}
+.step.primary{border-color:var(--ok);box-shadow:inset 4px 0 0 var(--ok)}
+.step .money{text-align:right;font-family:var(--f-mono);font-size:13px;white-space:nowrap}
+#combosTable tbody tr{cursor:pointer}
+#combosTable tbody tr:hover td{background:var(--sunk)}
+#combosTable tbody tr.sel td{background:var(--accent-soft)}
+tr.best td{background:color-mix(in srgb,var(--ok-bg) 70%,transparent);font-weight:600}
+@media (max-width:640px){.panel{position:static}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+
+<header class="top">
+  <span class="eyebrow">CarbonClear · research · motorul de rute · 5 decembrie 2026</span>
+  <h1>Harta globală a rutelor de metal</h1>
+  <p>Exemplu: o firmă din <b>Portugalia</b> (sau Brazilia, SUA, India) vrea o cantitate medie de oțel. Alegi țara, metalul, cantitatea și calitatea. Motorul analizează toate combinațiile <b>material + rută</b> din peste 30 de țări (inclusiv regiunile Rusiei, acolo unde sancțiunile o permit) și le pune în ordine de la cel mai mic la cel mai mare cost, cu procentul de risc. Apoi construiește un <b>lanț de backup-uri</b>: dacă o rută se blochează, treci pe următoarea, ca pe Waze. Dacă închizi o strâmtoare de mai jos, totul se recalculează, exact ca în scenariul de perturbare din demo.</p>
+  <div class="meta"><span>Cumpărători: 62 de piețe din toată lumea, cu regulile de import ale fiecăreia</span><span>Origini: toată lumea, fără Rusia, Belarus și Iran (sancțiuni)</span><span>1 USD = 0,92 €</span><span>CBAM: €82,32/t CO₂ (T3 2026)</span></div>
+  <div class="meta"><span class="tag v">V</span> găsit în surse din 2026 <span class="tag e">E</span> estimare / model <span class="tag q">?</span> de verificat</div>
+</header>
+
+<p class="warnbox"><b>Fiecare piață are regulile ei.</b> <b>UE:</b> CBAM, cote cu 50% taxă peste cotă și antidumping. <b>SUA:</b> 50% pe oțel și aluminiu (Secțiunea 232). <b>Marea Britanie:</b> cote cu 51% mai mici, 50% peste cotă și CBAM din 2027. <b>Canada:</b> 50% peste cotă. <b>Mexic:</b> ~35% pentru țările fără acord de liber schimb. <b>India:</b> 11,5% pe oțelul plat. <b>Brazilia:</b> 10–16% în cotă, 25% peste. Restul piețelor au o taxă medie estimată. Pentru fiecare piață, motorul compară importul cu producția locală, acolo unde există.</p>
+
+<section id="schema-flow">
+  <div class="sec-head"><span class="q">1 · Schema</span><h2>Cum găsește CarbonClear sursa și ruta de cost minim, cu backup</h2><p>Schema leagă cerințele tale de modelul final al echipei (<code>carbonclear_FINAL_MODEL.md</code>: agent de recuperare, unelte de sourcing și rute, furnizori prin A2A, aprobare umană prin AG-UI, server MCP de risc). Restul paginii e motorul care rulează pașii 2–6 pe date reale.</p></div>
+  <div class="tbl" style="padding:14px">
+<pre class="mermaid">
+flowchart TB
+  A["1 · Cererea firmei<br/>orice țară: Portugalia, Brazilia, SUA...<br/>metal · cantitate · calitate · termen · buget"] --> B
+  B["2 · Studiul pieței<br/>UN Comtrade: cât și de unde importă țara<br/>prețuri: World Bank, LME, Fastmarkets"] --> C
+  C["3 · Sourcing<br/>furnizori pe regiuni · calitate 1–3<br/>sancțiuni după cumpărător (OpenSanctions)"] --> D
+  D["4 · Graful de rute<br/>noduri: porturi, strâmtori, granițe<br/>muchii: mile marine, km, zile, €/t<br/>Dijkstra: drumul cel mai ieftin"] --> E
+  E["5 · Riscul pe fiecare nod · server MCP<br/>război: incidente/tranzite, prime JWC<br/>meteo: Open-Meteo, Marine · blocaj: IMF PortWatch<br/>furnizor oprit: GDELT, ACLED"] --> F
+  F["6 · Cost total = material + transport + taxe + CBAM<br/>risc = 1 − Π(1 − p) · timp în zile<br/>listă de la cost mic la mare + lanț de backup"] --> G
+  G["7 · Negociere A2A<br/>agentul cere oferte reale furnizorilor<br/>bugetul nu pleacă niciodată din firmă"] --> H
+  H{"8 · Aprobarea omului<br/>AG-UI · HITL"} -->|aprobă| I["9 · Comanda e salvată (PO)"]
+  H -->|respinge| F
+  I --> J["10 · Monitorizare live<br/>PortWatch, vreme, știri"]
+  J -->|"ruta se blochează<br/>(ex. combinat lovit, strâmtoare închisă)"| K["Backup 1 → Backup 2 → ...<br/>fiecare evită toate punctele de deasupra"]
+  K --> G
+</pre>
+  </div>
+</section>
+
+<div class="panel" role="group" aria-label="Setări">
+  <div class="ctl"><label for="dest">Fabrica e în</label><select id="dest"></select></div>
+  <div class="ctl"><label for="prod">Metal</label><select id="prod"></select></div>
+  <div class="ctl"><label for="qty">Cantitate (t)</label><input type="number" id="qty" min="1" step="500" value="5000"><span class="sub" id="lotOut">lot mediu · navlu ×1,0</span></div>
+  <div class="ctl"><label for="quality">Calitate cerută</label><select id="quality"><option value="1">1 · comercial / construcții</option><option value="2" selected>2 · industrial certificat (S355, EN/ASTM)</option><option value="3">3 · auto / premium (+€40/t)</option></select></div>
+  <div class="ctl"><label for="sort">Ordonează după</label><select id="sort"><option value="cost">Cost total (mic → mare)</option><option value="safe">Cost pe tonă care ajunge sigur</option><option value="risk">Risc (mic → mare)</option><option value="time">Timp de transport (scurt → lung)</option></select></div>
+  <div class="ctl"><label for="quota">Cote UE</label><select id="quota"><option value="in">În cotă (ex. ian. 2027)</option><option value="azi">Situația de azi (TR, IN epuizate)</option><option value="out">Toți peste cotă (+50%)</option></select></div>
+  <div class="ctl"><label for="verified">Emisii verificate</label><span class="sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="verified"> EG, DZ, OM (cuptor electric) cu date reale</span></div>
+  <div class="ctl"><label>An CBAM</label><div class="seg" role="group" aria-label="An CBAM"><button type="button" data-y="2026" aria-pressed="true">2026</button><button type="button" data-y="2027" aria-pressed="false">2027</button><button type="button" data-y="2028" aria-pressed="false">2028</button></div></div>
+</div>
+
+<section id="combos">
+  <div class="sec-head"><span class="q">2 · Unde cumpărăm</span><h2 id="combosTitle">Material + rută</h2><p>Motorul încearcă toate combinațiile <b>producător × port × rută</b> din graf și păstrează, pentru fiecare țară furnizoare, combinația cu costul cel mai mic. Regiunea câștigătoare apare sub numele țării. <b>Cost total = material + transport</b> (plus taxele pieței și CBAM, unde există). <b>Risc %</b> = probabilitatea ca marfa să nu ajungă la timp, calculată din datele reale ale punctelor de pe rută (secțiunea 4). Un risc de 0% înseamnă că pe rută nu există niciun nod cu risc măsurat, nu o garanție. Apasă un rând ca să vezi lanțul de backup.</p></div>
+  <div class="tbl" style="max-height:640px;overflow:auto"><table id="combosTable"><thead><tr><th>#</th><th>Furnizor (regiune)</th><th>Drum în graf</th><th>Timp</th><th>Material €/t</th><th>Transport €/t</th><th>Taxe + CBAM €/t</th><th>Total €/t</th><th>Risc %</th><th>€/t care ajunge sigur</th></tr></thead><tbody></tbody></table></div>
+  <p class="status" id="combosStatus"></p>
+</section>
+
+<section id="chain">
+  <div class="sec-head"><span class="q">3 · Lanțul de backup (ca Waze)</span><h2 id="chainTitle">Dacă ruta se blochează</h2><p>Fiecare backup evită <b>toate</b> strâmtorile și granițele variantelor de deasupra lui și are risc sub 50%. Ordinea urmează criteriul ales sus (cost, cost sigur sau risc). Dacă se blochează ruta 1, treci pe 2; dacă se blochează și 2, treci pe 3, și tot așa. Lanțul se oprește când nu mai există o rută pe puncte complet noi.</p></div>
+  <div id="chainList" style="display:flex;flex-direction:column;gap:8px"></div>
+</section>
+
+<section id="chokepoints">
+  <div class="sec-head"><span class="q">4 · Riscurile, din date reale</span><h2>Nodurile de risc ale grafului</h2><p>Fiecare strâmtoare, canal sau graniță are trei probabilități pe voiaj, calculate din date publice din 2026: <b>război</b> (incidente raportate la tranzite sau prima de asigurare de război), <b>meteo</b> (cât timp e închis) și <b>blocaj</b> (trafic sau capacitate lipsă). La ele se adaugă riscul ca <b>furnizorul</b> să fie oprit (de exemplu combinatele lovite din Ucraina: 90%). Riscul rutei = 1 − Π(1 − p). Apasă „Închide” ca să simulezi o perturbare.</p></div>
+  <div class="controls" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+    <span class="eyebrow">Scenarii de perturbare</span>
+    <button type="button" class="preset" data-p="ua">Combinatele din Ucraina lovite</button>
+    <button type="button" class="preset" data-p="bosfor">Furtună: strâmtorile turcești închise</button>
+    <button type="button" class="preset" data-p="redsea">Marea Roșie se închide din nou</button>
+    <button type="button" class="preset" data-p="blacksea">Marea Neagră închisă complet</button>
+    <button type="button" class="preset" data-p="hormuz">Hormuz se redeschide</button>
+    <button type="button" class="preset" data-p="reset">Situația de azi</button>
+  </div>
+  <p class="note" id="presetMsg">Alege un scenariu ca să vezi cum își schimbă agentul furnizorul și ruta pentru fabrica și metalul selectate.</p>
+  <div class="chokes" id="chokes"></div>
+  <p class="status" id="closedStatus"></p>
+</section>
+
+<section id="schema">
+  <div class="sec-head"><span class="q">5 · Schema globală</span><h2 id="schemaTitle">Cea mai bună sursă în fiecare piață</h2><p>Pentru metalul ales, în fiecare dintre cele 62 de piețe: cel mai bun import, un backup din altă țară pe rute diferite și producția locală (oțelăriile UE pentru țările din UE). Verdictul arată cât economisești pe tonă dacă imporți.</p></div>
+  <div class="tbl"><table id="schemaTable"><thead><tr><th>Piața</th><th>Hub</th><th>Cel mai bun import</th><th>€/t · risc</th><th>Backup import</th><th>€/t · risc</th><th>Producție locală / UE</th><th>€/t</th><th>Verdict</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section id="matrix">
+  <div class="sec-head"><span class="q">6 · Costuri pe tip de metal</span><h2>Preț FOB și CBAM pe țară și produs</h2><p>Prima cifră e prețul FOB, adică încărcat pe navă în portul de origine, în €/t. Dedesubt e CBAM-ul pentru anul ales, în €/t. „—” înseamnă că țara nu exportă acel produs în volume relevante. Transportul diferă pe destinație și apare în clasament.</p></div>
+  <div class="tbl"><table class="matrix" id="matrixTable"><thead></thead><tbody></tbody></table></div>
+</section>
+
+<section id="apis">
+  <div class="sec-head"><span class="q">7 · Ce API-uri folosește agentul</span><h2>Datele live din spatele fiecărui factor</h2><p>În pagina asta datele sunt fixe, din 5 decembrie 2026. În aplicație, fiecare factor vine dintr-o sursă live. Cele marcate „gratuit” merg fără plată în hackathon; cele plătite au alternative gratuite.</p></div>
+  <div class="tbl"><table><thead><tr><th>Ce rezolvă</th><th>API</th><th>Acces</th><th>Cum îl folosește agentul</th></tr></thead><tbody>
+    <tr><td><b>Rute rutiere, taxe de drum, trafic</b></td><td>Google Maps Platform: Routes API (<code>computeRoutes</code>, profil de camion în unele regiuni, taxe de drum, trafic în timp real)</td><td>cheie + cont de facturare; cotă lunară gratuită <span class="tag q">?</span></td><td>Ultima porțiune, port → fabrică: durata reală cu trafic, taxele de drum, ocolirea unui drum blocat (exact ca Waze)</td></tr>
+    <tr><td>Rute rutiere (gratuit)</td><td>OpenRouteService <code>driving-hgv</code> · GraphHopper</td><td>gratuit cu cheie (2.000 de rute/zi)</td><td>Alternativa gratuită la Google pentru camioane grele</td></tr>
+    <tr><td><b>Rute maritime</b></td><td>searoute (Eurostat, Python / <code>searoute-ts</code>)</td><td>librărie gratuită</td><td>Distanța port → port și traseul, cu opțiuni de a evita Suez, Panama sau alte strâmtori</td></tr>
+    <tr><td><b>Trafic în strâmtori și porturi</b></td><td>IMF PortWatch (tranzite zilnice prin Hormuz, Suez, Panama, Bosfor; apeluri în porturi)</td><td>gratuit</td><td>Detectează automat o strâmtoare care se închide (de exemplu Hormuz: 3 tranzite/zi față de 85)</td></tr>
+    <tr><td>Nave în timp real</td><td>aisstream.io (WebSocket) · MarineTraffic / Spire (plătit)</td><td>cheie gratuită / plătit</td><td>Urmărește nava cu comanda; vede cozile la strâmtori</td></tr>
+    <tr><td><b>Vreme pe uscat</b></td><td>Open-Meteo Forecast · MET Norway · NOAA (SUA)</td><td>gratuit, fără cheie</td><td>Vânt, ninsoare, ceață pe drum și în porturi, pe următoarele 7–16 zile</td></tr>
+    <tr><td><b>Vreme pe mare</b></td><td>Open-Meteo Marine</td><td>gratuit, fără cheie</td><td>Valuri și hulă pe rută; vânt de Beaufort 8 la Constanța sau Bosfor înseamnă port închis</td></tr>
+    <tr><td>Dezastre naturale</td><td>GDACS (ONU/UE) · USGS Earthquakes · NASA EONET</td><td>gratuit</td><td>Cutremure (Iskenderun), cicloane (Golful Bengal, Caraibe), inundații</td></tr>
+    <tr><td><b>Război și conflict</b></td><td>GDELT DOC 2.0 (știri la 15 min) · ACLED (evenimente cu coordonate)</td><td>gratuit / cont + OAuth</td><td>Atacuri asupra porturilor, fabricilor și navelor, ca în Ucraina; crește factorul W</td></tr>
+    <tr><td><b>Sancțiuni</b></td><td>OpenSanctions · listele UE, OFAC (SUA), UK</td><td>cheie (gratuit pentru ONG-uri) / gratuit</td><td>Exclude Rusia pentru UE, SUA, UK; o permite pentru Brazilia sau India, cu risc de plată</td></tr>
+    <tr><td><b>Studiul pieței și cantitatea</b></td><td>UN Comtrade (importuri pe țară, cod HS, tone, valoare)</td><td>gratuit cu cheie</td><td>Cât importă Brazilia sau Portugalia din fiecare produs și de unde; dă cantitatea tipică și furnizorii obișnuiți</td></tr>
+    <tr><td><b>Taxe vamale</b></td><td>WTO / WITS Tariff · EU TARIC · US HTS · UK Trade Tariff</td><td>gratuit</td><td>Taxa exactă pentru perechea origine → destinație, inclusiv antidumping și cote</td></tr>
+    <tr><td><b>Prețul metalelor</b></td><td>World Bank Pink Sheet (lunar) · LME · Fastmarkets / Platts / SteelOrbis</td><td>gratuit / plătit</td><td>Prețul de referință pe produs și regiune; ofertele reale vin de la furnizori prin A2A</td></tr>
+    <tr><td>Curs valutar</td><td>Frankfurter (BCE și alte bănci centrale)</td><td>gratuit, fără cheie</td><td>USD, BRL, CNY → EUR</td></tr>
+    <tr><td>Prețul carbonului</td><td>Comisia Europeană (prețul CBAM pe trimestru) · UK ETS</td><td>gratuit</td><td>CBAM pentru UE și, din 2027, pentru UK</td></tr>
+  </tbody></table></div>
+  <p class="sub">Atenție: orice librărie nouă (de exemplu searoute) trebuie aprobată de om, conform regulii 4 din AGENTS.md. Google Maps cere card de facturare.</p>
+</section>
+
+<section id="method">
+  <div class="sec-head"><span class="q">8 · Cum calculează motorul</span><h2>Formulele și ipotezele</h2></div>
+  <div class="formula">RUTA
+  rețea maritimă cu 44 de noduri (porturi, strâmtori, capuri); drumul cel mai scurt în mile marine (Dijkstra)
+  + porturile de intrare ale pieței (UE: cele aflate la cel mult 1.500 km; restul lumii: porturile principale ale țării) + transport intern
+  + rute terestre pentru Turcia, Balcani, Ucraina, Elveția (spre Europa) și SUA–Canada–Mexic
+  + producția locală a pieței ca alternativă (oțelăriile UE pentru țările din UE)
+BACKUP
+  cea mai bună rută care nu trece prin NICIUNA dintre strâmtorile sau granițele rutei principale
+  (dacă nu există: ruta care evită cel mai riscant punct; dacă nici asta nu există: „fără backup”)
+COST €/t
+  navlu   = 0,92 × ($15 + $0,0038 × mile marine)        Marmara→Constanța ≈ $16–26 · Shanghai→Rotterdam ≈ $57   [E, calibrat pe ISM]
+  intern  = min(tren €0,04/t·km + €8 ; camion €0,065/t·km)   [camion: reper IRU €1,55/km ÷ 24 t]
+  terestru internațional = camion €0,11/t·km (TR→RO ≈ €105–145/t [V]) · tren UA €0,05/t·km + €45 schimbare de ecartament
+  port UE €9/t · asigurare 0,25% din valoare · capital 8%/an × zile de tranzit
+  vamă UE = antidumping % (oțel plat) · 50% peste cotă (oțel, nu fontă/DRI/fier vechi) · 3–7,5% aluminiu (fără acord de liber schimb)
+  vamă în restul lumii = regimul pieței: SUA 50% · UK 50% peste cotă · CA 50% peste cotă · MX ~35% fără acord · IN 11,5% oțel plat · BR 12% / 25% · altele ~5%
+  CBAM    = max(0, DV × (1+markup) − benchmark × factor) × €82,32  (UE)  ·  UK din 2027 cu ~€52/t CO₂ [E]
+RISC % = probabilitatea ca marfa să nu ajungă la timp, din date publice 2026, pe fiecare nod al rutei:
+  război  = incidente verificate ÷ tranzite (Marea Neagră 62/6.700 = 0,9%; Malacca 23/76.900 = 0,03%)
+            sau prima de asigurare de război ca probabilitate implicită (Bab el-Mandeb 0,5%; RO/BG 0,4–1%; Odesa 15%; Hormuz 7,5%)
+  meteo   = timpul închis ÷ timpul total (Bosfor 480 h / 8.760 h = 5,5%; Constanța ≥ 6 zile / 365 = 1,6%)
+  blocaj  = traficul lipsă ÷ traficul normal (Hormuz 1 − 3/85 = 96,5%; Suez 1 − 1.550/2.013 = 23%; Dunăre 50–75% capacitate lipsă)
+  furnizor oprit = cota de producție oprită (Ucraina: 3 combinate cu 90% din producție, oprite)
+  risc rută = 1 − Π(1 − p) peste toate nodurile
+COST PE TONĂ CARE AJUNGE SIGUR = cost total ÷ (1 − risc)
+TIMP = mile marine ÷ 290 Mm/zi (navă de 12 noduri) + 3 zile în porturi + 1 zi la fiecare strâmtoare + transport intern (500 km/zi)
+SCOR = α × cost_normalizat + (1−α) × risc/100    → clasamentul</div>
+  <div class="cols">
+    <div class="card"><h3>Ce e real</h3><ul>
+      <li>Starea strâmtorilor în dec. 2026: Hormuz practic închis, Marea Roșie redeschisă parțial, Marea Neagră în zona JWC, Dunărea și Rinul la ape scăzute, Panama cu pescaj redus. <span class="tag v">V</span></li>
+      <li>Valorile CBAM pentru oțel plat (JP, KR, VN, TR, CN, IN, ID) și aluminiu (CN, AE, BH, IN, TR, MZ). <span class="tag v">V</span></li>
+      <li>Prețurile de referință: HRC în UE €805/€790, Turcia €630 FOB, India $660 FOB, China ~$490 FOB, fier vechi $401 CFR, LME aluminiu ~$2.981. <span class="tag v">V</span></li>
+      <li>Antidumping pe HRC: EG 11,7%, JP 6,9–30%, VN 12,1%, IN 0%; cota Turciei pentru T4 epuizată. <span class="tag v">V</span></li>
+    </ul></div>
+    <div class="card"><h3>Ce e model sau estimare</h3><ul>
+      <li>Distanțele maritime sunt aproximative (rețea simplificată, ±10%). Navlurile sunt calibrate pe două puncte.</li>
+      <li>Prețurile pentru produse în afară de HRC sunt diferențe medii față de HRC. Clasamentul arată cele mai ieftine 3 oțelării din UE pentru destinația aleasă.</li>
+      <li>Antidumping pe HRC pentru Brazilia (€58/t, din 2017) și pentru China (~25%) sunt presupuse, de verificat în TARIC. <span class="tag q">?</span></li>
+      <li>Benchmark-urile CBAM pentru alte produse decât HRC și aluminiu sunt estimate. DV-urile lipsă folosesc valoarea UE pentru „alte țări”.</li>
+      <li>Unde n-am găsit date (strâmtoarea Taiwan, Capul Bunei Speranțe) riscul e 0% și e marcat cu „?”. Trei valori sunt estimate și marcate E: Kapıkule (10%), granițele feroviare ale Ucrainei (50%), Canalul Panama (5%). Viteza navei și zilele din port sunt valori tipice.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="q">Surse</span><h2>De unde vin datele</h2></div>
+  <div class="src">
+    <p><b>Strâmtori și rute:</b> <a href="https://straits.live/">Hormuz, ziua 279 (IMF PortWatch)</a> · <a href="https://www.aljazeera.com/news/2026/12/4/why-are-attacks-intensifying-in-the-strait-of-hormuz-and-whats-next">Al Jazeera, Hormuz, 4 dec.</a> · <a href="https://www.congress.gov/crs-product/R45281">CRS Hormuz</a> · <a href="https://wisevoter.com/world/2026/12/04/shipping-lines-return-suez-canal-november-2026">Suez nov. 2026</a> · <a href="https://www.lloydslistintelligence.com/resources/blog/red-sea-brief-6-august-2026">Lloyd's List, Marea Roșie</a> · <a href="https://beinsure.com/black-sea-war-risk-expansion-raises-shipping-insurance-costs/">zona JWC din Marea Neagră</a> · <a href="https://ukragroconsult.com/en/news/ships-with-previous-calls-at-ukrainian-ports-could-face-attacks-in-the-black-sea-ambrey/">Ambrey</a> · <a href="https://www.hellenicshippingnews.com/russia-attacks-grain-ships-near-odesa-clouding-ukraine-corridor-recovery/">Odesa nov.</a> · <a href="https://www.indrastra.com/2026/11/the-danube-cannot-carry-ukraines.html">Dunărea</a> · <a href="https://www.techtimes.com/articles/328137/20260928/rhine-gauge-goes-negative-first-time-exposing-germanys-30-year-fix-delay.htm">Rin, Kaub −3 cm</a> · <a href="https://www.hapag-lloyd.com/en/services-information/news/2026/07/here-s-an-update-on-the-rhine-river-low-water-surcharge.html">suprataxa Hapag-Lloyd pentru Rin</a> · <a href="https://gcaptain.com/panama-canal-cuts-draft-limit-after-record-low-november-rainfall/">Panama, pescaj</a> · <a href="https://www.bairdmaritime.com/security/incidents/piracy/asian-piracy-incidents-fall-2026">piraterie în Asia −58%</a> · <a href="https://acleddata.com/report/russias-shadow-fleet-presents-sustained-hybrid-war-threat-sea">ACLED, flota fantomă în Baltica</a> · <a href="https://www.bairdmaritime.com/shipping/tankers/delays-for-tankers-passing-turkish-straits-spike-up-to-12-days">strâmtorile turcești</a> · <a href="https://www.railfreight.com/railfreight/2026/10/28/ukraine-to-return-rail-quotas-as-20000-wagons-get-stuck-on-way-to-eu-borders/">vagoane la granița UA</a> · <a href="https://seagatelogistics.org/news/the-balkan-transit-route-how-cargo-moves-from-turkiye-to-the-eu-through-bulgaria-and-serbia/">Kapıkule</a></p>
+    <p><b>Aluminiu:</b> <a href="https://www.alcircle.com/news/lme-aluminium-cash-bid-settles-at-2-981-t-as-opening-stocks-fall-and-supply-remains-constrained-122154">LME $2.981 (27 nov.)</a> · <a href="https://www.tacto.ai/en/commodities/aluminium-price">prima Rotterdam $470–500</a> · <a href="https://cbamguide.com/sectors/aluminium/">CBAM pentru aluminiu</a> · <a href="https://cbamguide.com/compliance/cbam-goods-list/">lista de bunuri CBAM</a> · <a href="https://breakbulk.news/gulftainer-ega-shift-up-to-300000-tonnes-of-aluminium-exports-through-khorfakkan/">EGA prin Khorfakkan</a> · <a href="https://www.alcircle.com/news/ega-reroutes-aluminium-trade-through-oman-amid-hormuz-disruption-117678">EGA prin Sohar</a></p>
+    <p><b>Oțel, CBAM, cote:</b> <a href="https://cbamguide.com/sectors/steel/">CBAM pentru oțel</a> · <a href="https://cbamguide.com/compliance/default-values/">valori implicite</a> · <a href="https://eurometal.net/wp-content/uploads/Provisional-CBAM-calculation-values-pass-committee-vote-_-McCloskey-website-for-coal-metals-and-mining-pricing-news-data-and-insight.pdf">valori provizorii</a> · <a href="https://www.spglobal.com/energy/en/news-research/latest-news/metals/011326-interview-eu-safeguard-measures-cbam-expansion-threaten-turkish-steel-industry---tcud">TCUD despre valorile implicite</a> · <a href="https://www.crowell.com/en/insights/client-alerts/eu-steel-overcapacity-regulation-new-permanent-measure-in-force-from-1-july-2026">Reg. 2026/1384</a> · <a href="https://loharo.com/eu-steel-tariff-quota-regime-melt-and-pour/">cotele după trei luni</a> · <a href="https://gmk.center/en/news/the-eu-imposes-definitive-anti-dumping-duties-on-hot-rolled-steel-from-three-countries/">antidumping HRC</a></p>
+    <p><b>Prețuri:</b> <a href="https://eurometal.net/european-domestic-import-hot-rolled-coil-markets-largely-quiet-prices-stable/">Eurometal HRC</a> · <a href="https://www.worldsteeldynamics.com/eu-hrc-mills-strengthen-pricing-power-amid-limited-supply-alternatives/">WSD</a> · <a href="https://news.metal.com/newscontent/HBQ5XQSOLQOKJFHJGPCNO4ZEDUAFDGSYZO2OFRI-smm-steel-mill-outage-drags-on-in-t%C3%BCrkiye-hrc-expectations-rise-as-scrap-stalls">SMM Turcia/India</a> · <a href="https://jactio.com/en/stahlpreisentwicklung-aktuell/">China</a> · <a href="https://www.lme.com/metals/ferrous/lme-steel-scrap-cfr-turkey-platts">fier vechi LME</a> · <a href="https://www.steelorbis.com/steel-prices/steel-prices-market-analyses/longs-and-billet/turkish-rebar-producers-cut-export-prices-slightly-despite-strong-scrap-prices-1451932.htm">armătură turcească</a> · <a href="https://ismreport.com/freight-chartering/12159-handysize-and-supramax-ultramax-freight-assessments-week-29">navlu ISM</a> · <a href="https://www.drewry.co.uk/supply-chain-advisors/supply-chain-expertise/world-container-index-assessed-by-drewry">Drewry WCI</a> · <a href="https://trans.info/en/road-freight-rates-q3-2026-513960">camion IRU</a></p>
+    <p><b>Research-ul anterior, cu toate sursele:</b> <code>research/stefan/transport-fier-cbam-riscuri.md</code> și <code>raport-import-otel.html</code></p>
+  </div>
+</section>
+
+</div>
+
+<script>
+/* ======================= DATE ======================= */
+const USD = 0.92;
+const YEARS = {2026:{mk:.10,cf:.975},2027:{mk:.20,cf:.95},2028:{mk:.30,cf:.90}};
+const CBAM_PRICE = 82.32;
+
+const NODES = {
+ CN_N:"Jingtang (N. Chinei)",CN_E:"Shanghai",KR:"Gwangyang",JP:"Kobe",TW:"Kaohsiung",VN:"Vung Ang",ID:"Cilegon",SG:"Singapore",
+ MALW:"Malacca",SUNDA:"Str. Sunda",LK:"Colombo",IN_W:"Hazira/Mumbai",IN_E:"Paradip",GULF_IN:"Golful Persic",GULF_OUT:"Golful Oman",
+ ARAB:"Marea Arabiei",ADEN:"Golful Aden",REDSEA:"Jeddah",SUEZ_S:"Suez",PSAID:"Port Said",EG_ALX:"Alexandria",TR_ISK:"Iskenderun",
+ AEGEAN:"Marea Egee",TR_MAR:"Marmara",BS_S:"Ereğli",BS_W:"Constanța/Varna",BS_N:"Odesa",BS_E:"Poti",DANUBE:"Izmail (Dunăre)",
+ MED_C:"Canalul Siciliei",ADRIATIC:"Adriatica",MED_W:"Mediterana de vest",DZ:"Oran",MA:"Casablanca",GIB:"Gibraltar",ATL_IB:"Atlantic (Iberia)",
+ N_EUR:"Marea Nordului",BALTIC:"Marea Baltică",CAPE:"Capul Bunei Speranțe",ZA:"Richards Bay",BR:"Vitória",US_G:"Houston",US_E:"Coasta de est SUA",
+ MX:"Altamira",CA_E:"Sept-Îles",PH:"Manila",TH:"Laem Chabang",BD:"Chittagong",PK:"Karachi",KE:"Mombasa",NG:"Lagos",AR:"Buenos Aires",
+ CARIB:"Colón (Caraibe)",PAC:"Balboa (Pacific)",PE:"Callao",CL:"San Antonio",MX_P:"Manzanillo",US_W:"Los Angeles",AU_E:"Melbourne/Sydney",RU_FE:"Nakhodka"
+};
+// [a, b, mile marine, puncte de risc]
+const EDGES = [
+ ["CN_N","CN_E",650],["CN_E","KR",480],["KR","JP",300],["CN_E","TW",420,["TAIWAN"]],["TW","VN",950],["VN","SG",650],
+ ["CN_E","SG",2200,["TAIWAN"]],["KR","SG",2500],["JP","SG",2700],["TW","SG",1650],["ID","SG",520],["ID","SUNDA",120],["SG","SUNDA",520],
+ ["SG","MALW",500,["MALACCA"]],["MALW","LK",1250],["MALW","IN_E",1150],["SUNDA","LK",1650],["SUNDA","CAPE",5200],
+ ["LK","IN_W",880],["IN_E","LK",620],["LK","ARAB",1600],["IN_W","ARAB",1250],["LK","CAPE",4400],["ARAB","CAPE",4300],
+ ["GULF_IN","GULF_OUT",150,["HORMUZ"]],["GULF_OUT","ARAB",550],["ARAB","ADEN",520],["ADEN","REDSEA",650,["BABEL"]],["REDSEA","SUEZ_S",650],
+ ["SUEZ_S","PSAID",105,["SUEZ"]],["PSAID","EG_ALX",150],["PSAID","TR_ISK",330],["PSAID","AEGEAN",620],["PSAID","MED_C",940],
+ ["EG_ALX","AEGEAN",520],["EG_ALX","MED_C",820],["TR_ISK","AEGEAN",600],["AEGEAN","TR_MAR",230,["TRSTRAITS"]],["TR_MAR","BS_S",180,["TRSTRAITS"]],
+ ["TR_MAR","BS_W",340,["TRSTRAITS","BLACKSEA_COAST"]],["BS_S","BS_W",300,["BLACKSEA_COAST"]],["BS_W","BS_N",190,["ODESA"]],["BS_W","DANUBE",80,["DANUBE"]],
+ ["BS_E","BS_S",560,["BLACKSEA"]],["BS_E","BS_W",640,["BLACKSEA"]],
+ ["AEGEAN","MED_C",520],["AEGEAN","ADRIATIC",720],["MED_C","ADRIATIC",700],["MED_C","MED_W",560],["MED_W","DZ",420],["DZ","GIB",280],["MED_W","GIB",720],
+ ["MA","GIB",120,["GIBRALTAR"]],["MA","ATL_IB",300],["GIB","ATL_IB",280,["GIBRALTAR"]],["ATL_IB","N_EUR",1250],["N_EUR","BALTIC",650,["BALTIC"]],
+ ["ATL_IB","BR",4100],["ATL_IB","US_E",3000],["US_E","US_G",1650],["US_G","MX",480],["US_E","CA_E",750],["CA_E","N_EUR",2900],
+ ["BR","CAPE",3300,["CAPEW"]],["CAPE","ZA",650],["CAPE","ATL_IB",5400,["CAPEW"]],
+ ["PH","TW",550],["PH","SG",1300],["PH","CN_E",1200],["TH","SG",830],["BD","IN_E",500],["BD","MALW",1100],
+ ["PK","IN_W",500],["PK","ARAB",450],["PK","GULF_OUT",420],["KE","ADEN",1600],["KE","ARAB",1400],["KE","CAPE",2300],["KE","LK",2600],
+ ["NG","CAPE",2700],["NG","ATL_IB",3000],["NG","BR",3100],["AR","BR",1100],["AR","CAPE",3700],
+ ["CARIB","US_G",1450],["CARIB","US_E",1900],["CARIB","BR",3900],["CARIB","ATL_IB",4300],["CARIB","PAC",50,["PANAMA"]],
+ ["PAC","PE",1350],["PE","CL",1300],["PAC","MX_P",1750],["MX_P","US_W",1200],["US_W","JP",4900],["US_W","KR",5100],["US_W","CN_E",5700],
+ ["MX_P","CN_E",6600],["CL","CN_E",10200],["PE","CN_E",9100],["AU_E","SG",4300],["AU_E","CN_E",4600],["AU_E","JP",4300],["AU_E","US_W",6500],
+ ["RU_FE","KR",500],["RU_FE","JP",650],["RU_FE","CN_N",1300]
+];
+// Probabilități pe voiaj, din date reale: W = atac/pierdere (incidente / tranzite sau prima de asigurare de război),
+// M = închidere meteo (fracțiunea de timp închis), O = blocaj operațional (trafic sau capacitate lipsă). calc = calculul afișat.
+const CHOKES = {
+ HORMUZ:{n:"Strâmtoarea Hormuz",W:.075,M:0,O:.965,fee:0,prem:15,closed:true,src:"v",who:"Iran (Garda Revoluționară), conflictul SUA/Israel–Iran",
+   calc:"Trafic: 3 tranzite pe 29 nov. față de 85/zi înainte de criză (IMF PortWatch) → 1 − 3/85 = 96,5% blocaj. Prima de război: 7,5–10% din valoarea navei (S&P) → 7,5% risc de pierdere implicit."},
+ SUEZ:{n:"Canalul Suez",W:0,M:0,O:0,fee:6,prem:0,src:"e",who:"Autoritatea Canalului Suez",calc:"Riscul e pe Bab el-Mandeb. Aici e doar taxa de tranzit, estimată la ~€6/t pentru marfă vrac."},
+ BABEL:{n:"Bab el-Mandeb / Marea Roșie",W:.005,M:0,O:.23,fee:0,prem:4,src:"v",who:"Houthii (Yemen)",
+   calc:"Prima de război: 0,5% din valoarea navei la Bab el-Mandeb (0,1% lângă vestul Arabiei Saudite) → 0,5%. Suez: 1.550 de tranzite în nov., față de ~2.013/lună înainte de criză (în sept., 1.228 însemna −39%) → 23% dintre armatori încă ocolesc."},
+ TAIWAN:{n:"Strâmtoarea Taiwan",W:0,M:0,O:0,fee:0,prem:0,src:"q",who:"Tensiuni China–Taiwan",
+   calc:"N-am găsit incidente sau prime de risc pentru 2026 → 0% (necunoscut, nu sigur)."},
+ MALACCA:{n:"Strâmtoarea Malacca",W:.0003,M:0,O:0,fee:0,prem:0,src:"v",who:"Pirați și tâlhari armați",
+   calc:"23 de incidente în ian.–sept. 2026, la ~76.900 de tranzite (102.525 pe an în 2025) → 23 / 76.900 = 0,03%."},
+ TRSTRAITS:{n:"Strâmtorile turcești (Bosfor, Dardanele)",W:0,M:.055,O:0,fee:1,prem:0,src:"v",who:"Autoritățile turcești; ceața și furtunile",
+   calc:"Închideri pe vreme rea: ~480 h/an (model academic de trafic) → 480 / 8.760 h = 5,5% din timp. În dec. 2025, tancurile au așteptat până la 12 zile. Prin strâmtori au trecut 84.640 de nave în 2025."},
+ BLACKSEA:{n:"Marea Neagră (larg)",W:.009,M:0,O:0,fee:0,prem:4,src:"v",who:"Rusia și Ucraina (drone, rachete, drone navale)",
+   calc:"Kpler: 62 de incidente verificate pe nave comerciale în iul.–oct. 2026. Intrările în Marea Neagră sunt ~20.090 pe an (40.172 de tranzite prin Bosfor ÷ 2), deci ~6.700 în 4 luni → 62 / 6.700 = 0,9% per voiaj. Ambrey numără peste 570 de nave lovite, inclusiv în porturi → până la ~3%."},
+ BLACKSEA_COAST:{n:"Marea Neagră (coastă RO/BG/TR)",W:.007,M:.016,O:0,fee:0,prem:1,src:"v",who:"Războiul din Ucraina; vântul la Constanța",
+   calc:"Prima suplimentară pentru porturile din România și Bulgaria: 0,4–1% din valoarea navei (oct. 2026) → 0,7%. Porturile din Constanța s-au închis la vânt de Beaufort 7–8 în cel puțin 3 episoade documentate în 2025–2026 (~6 zile) → minim 6 / 365 = 1,6%."},
+ ODESA:{n:"Coridorul Odesa / Pivdennyi",W:.15,M:0,O:.9,fee:0,prem:10,src:"v",who:"Rusia (lovituri asupra porturilor și navelor)",
+   calc:"Prima de război în zonele cu risc ridicat: 15% din valoarea navei (oct.), până la 20% → 15%. Exporturile prin porturile mari s-au oprit aproape complet din iulie, iar armatorii nu mai trimit nave → ~90% blocaj (estimare din aceste rapoarte)."},
+ DANUBE:{n:"Dunărea de Jos (Izmail, Sulina)",W:0,M:0,O:.6,fee:75,prem:2,src:"v",who:"Apele record de scăzute",
+   calc:"Barjele sunt încărcate la 25–50% din capacitate (nov. 2026) → 50–75% din volumul planificat nu poate fi transportat → 60%. Navlul a urcat de la $20 la $92/t."},
+ GIBRALTAR:{n:"Strâmtoarea Gibraltar",W:0,M:0,O:0,fee:0,prem:0,src:"e",who:"—",calc:"Fără incidente sau închideri raportate → 0%."},
+ BALTIC:{n:"Marea Baltică",W:0,M:0,O:0,fee:0,prem:0,src:"v",who:"Rusia (sabotaj de cabluri, flota fantomă)",
+   calc:"Sabotajele vizează cabluri submarine, nu nave comerciale; nu e raportată nicio navă comercială atacată → ~0%."},
+ CAPEW:{n:"Ocolul prin Capul Bunei Speranțe",W:0,M:0,O:0,fee:0,prem:0,src:"q",who:"Vremea",
+   calc:"N-am găsit statistici de pierderi sau închideri; ruta costă prin cele +10–15 zile de tranzit, incluse în cost."},
+ KAPIKULE:{n:"Kapıkule (TR→BG, camion)",W:0,M:0,O:.1,fee:0,prem:0,src:"e",who:"Vama bulgară; permisele rutiere UE–Turcia",
+   calc:"Așteptarea medie e 15–20 h, cu vârfuri de 24–72 h (V). Probabilitatea unei întârzieri de peste o zi e estimată la 10% (E)."},
+ UA_RAIL:{n:"Granițele feroviare UA→UE",W:0,M:0,O:.5,fee:0,prem:0,src:"e",who:"Ukrzaliznytsia; loviturile asupra infrastructurii",
+   calc:"20.718 vagoane la coadă, din care doar 837 la graniță (23 oct.; V), deci coada e de ~25 de ori capacitatea stațiilor. 50% e o estimare (E)."},
+ WB_BORDER:{n:"Granițele Balcanilor de Vest",W:0,M:0,O:0,fee:0,prem:0,src:"e",who:"Vama UE",calc:"Formalități normale, fără blocaje raportate → 0%."},
+ GULF_TRUCK:{n:"Rute terestre „Zero Hormuz”",W:0,M:0,O:.32,fee:0,prem:0,src:"v",who:"Capacitatea porturilor din afara strâmtorii",
+   calc:"EGA: vânzări −32% în S1 2026 din cauza producției și logisticii; prin Khor Fakkan trec maximum 250.000 t/an → 32%."},
+ CH_BORDER:{n:"Granița cu Elveția",W:0,M:0,O:0,fee:0,prem:0,src:"e",who:"—",calc:"0%."},
+ PANAMA:{n:"Canalul Panama",W:0,M:.05,O:0,fee:7,prem:0,src:"v",who:"Seceta (El Niño)",
+   calc:"Cel mai secetos noiembrie înregistrat; capacitatea e de 34 de nave/zi, iar pescajul scade de la 50 la 49 ft din 27 dec. (V). Probabilitatea unei restricții care întârzie nava e estimată la ~5% (E)."},
+ USMCA_BORDER:{n:"Granițele SUA–Canada–Mexic",W:0,M:0,O:0,fee:0,prem:0,src:"e",who:"Vama SUA",calc:"Fără blocaje raportate → 0%. Taxa de 50% e un cost, nu un risc de livrare."}
+};
+
+// Produse: fam = familie CBAM; sp = diferență de preț față de HRC (€/t) [E]
+const PRODUCTS = [
+ {id:"HRC",n:"Oțel laminat la cald (HRC)",cn:"7208",fam:"flat",sp:0},
+ {id:"CRC",n:"Oțel laminat la rece (CRC)",cn:"7209",fam:"flat",sp:95},
+ {id:"HDG",n:"Tablă zincată (HDG)",cn:"7210",fam:"flat",sp:125},
+ {id:"PLATE",n:"Tablă groasă",cn:"7208 >10 mm",fam:"flat",sp:60},
+ {id:"REBAR",n:"Armătură",cn:"7214",fam:"long",sp:-85},
+ {id:"WROD",n:"Sârmă trasă (wire rod)",cn:"7213",fam:"long",sp:-65},
+ {id:"BILLET",n:"Țagle / brame",cn:"7207",fam:"semi",sp:-130},
+ {id:"PIG",n:"Fontă brută",cn:"7201",fam:"pig"},
+ {id:"HBI",n:"DRI / HBI",cn:"7203",fam:"dri"},
+ {id:"SCRAP",n:"Fier vechi HMS 1&2",cn:"7204",fam:"scrap"},
+ {id:"ALU",n:"Aluminiu primar (lingou)",cn:"7601",fam:"alu"},
+ {id:"ALUS",n:"Tablă / profile de aluminiu",cn:"7606 / 7604",fam:"aluS"}
+];
+const BENCH = {flat:1.370,long:1.370,semi:1.30,pig:1.30,dri:0.50,alu:1.464,aluS:1.464};
+const FALLBACK_DV = {flat:4.049,long:4.049,semi:3.996,pig:2.0,dri:1.5,alu:2.203,aluS:2.203};
+const LME_EUR = Math.round(2981*USD); // 2.742
+const ALU_PREM = 120, ALUS_ADD = 700;
+
+/* Țări furnizoare.
+   hrc = preț FOB HRC €/t; dv = valori CBAM pe familie; fam = familii exportate;
+   ad = antidumping (fracție) pe oțel plat; aluDuty = taxă vamală la aluminiu; ex = scutit de CBAM; quotaToday = cotă epuizată acum */
+const COUNTRIES = {
+ TR:{n:"Turcia",hrc:630,src:"v",dv:{flat:2.428,long:2.310,semi:2.310,alu:1.700,aluS:1.700},dvs:"v",fam:["flat","long","semi","aluS"],ad:.06,aluDuty:0,quotaToday:true},
+ UA:{n:"Ucraina",hrc:600,src:"e",dv:{flat:2.637,long:2.637,semi:2.637,pig:1.9},dvs:"e",fam:["flat","long","semi","pig"],ad:0,aluDuty:0},
+ RS:{n:"Serbia",hrc:720,src:"e",dv:{flat:2.651,long:2.651,semi:2.651},dvs:"e",fam:["flat"],ad:0,aluDuty:0},
+ BA:{n:"Bosnia și Herțegovina",hrc:700,src:"e",dv:{},fam:["long","semi"],ad:0,aluDuty:0},
+ MK:{n:"Macedonia de Nord",hrc:700,src:"e",dv:{},fam:["flat"],ad:0,aluDuty:0},
+ EG:{n:"Egipt",hrc:600,src:"e",dv:{flat:4.51,long:4.40},dvs:"e",fam:["flat","long","dri"],ad:.117,aluDuty:0,lowReal:true},
+ DZ:{n:"Algeria",hrc:590,src:"e",dv:{},fam:["long","flat","dri"],ad:0,aluDuty:0,lowReal:true},
+ MA:{n:"Maroc",hrc:610,src:"e",dv:{},fam:["long","flat"],ad:0,aluDuty:0},
+ IN:{n:"India",hrc:607,src:"v",dv:{flat:4.280,long:4.280,semi:4.270,alu:1.870,aluS:1.870},dvs:"v",fam:["flat","long","semi","pig","dri","alu","aluS"],ad:0,aluDuty:.03,quotaToday:true},
+ CN:{n:"China",hrc:451,src:"v",dv:{flat:3.187,long:3.187,semi:3.169,pig:1.66,alu:3.000,aluS:3.000},dvs:"v",fam:["flat","long","semi","pig","alu","aluS"],ad:.25,adAll:true,aluDuty:.03},
+ KR:{n:"Coreea de Sud",hrc:590,src:"e",dv:{flat:2.118,long:2.118,semi:2.118},dvs:"v",fam:["flat","long","scrap"],ad:0,aluDuty:0},
+ JP:{n:"Japonia",hrc:600,src:"e",dv:{flat:2.100,long:2.100,semi:2.100},dvs:"v",fam:["flat","scrap"],ad:.18,aluDuty:0},
+ TW:{n:"Taiwan",hrc:590,src:"e",dv:{flat:2.54},dvs:"e",fam:["flat"],ad:0,aluDuty:.03},
+ VN:{n:"Vietnam",hrc:560,src:"e",dv:{flat:2.350,long:2.350},dvs:"v",fam:["flat","long"],ad:.121,aluDuty:0},
+ ID:{n:"Indonezia",hrc:520,src:"e",dv:{flat:8.230},dvs:"v",fam:["flat","alu"],ad:0,aluDuty:.03},
+ MY:{n:"Malaezia",hrc:560,src:"e",dv:{},fam:["alu","aluS","long"],ad:0,aluDuty:.03},
+ AE:{n:"Emiratele Arabe Unite",hrc:600,src:"e",dv:{alu:1.870,aluS:1.870},dvs:"v",fam:["long","semi","dri","alu","aluS"],ad:0,aluDuty:.03},
+ BH:{n:"Bahrain",hrc:0,src:"e",dv:{alu:1.870,aluS:1.870},dvs:"v",fam:["alu","aluS"],ad:0,aluDuty:.03},
+ SA:{n:"Arabia Saudită",hrc:600,src:"e",dv:{},fam:["long","flat","dri","alu"],ad:0,aluDuty:.03},
+ OM:{n:"Oman",hrc:580,src:"e",dv:{},fam:["long","dri","alu"],ad:0,aluDuty:.03,lowReal:true},
+ MZ:{n:"Mozambic",hrc:0,src:"e",dv:{alu:3.198},dvs:"v",fam:["alu"],ad:0,aluDuty:0},
+ ZA:{n:"Africa de Sud",hrc:620,src:"e",dv:{},fam:["flat","pig","alu"],ad:0,aluDuty:0},
+ BR:{n:"Brazilia",hrc:615,src:"e",dv:{flat:1.903},dvs:"e",fam:["flat","semi","pig","scrap"],ad:0,adFixed:58,aluDuty:.03},
+ US:{n:"SUA",hrc:880,src:"e",dv:{},fam:["flat","scrap"],ad:0,aluDuty:.03},
+ MX:{n:"Mexic",hrc:640,src:"e",dv:{},fam:["flat"],ad:0,aluDuty:0},
+ CA:{n:"Canada",hrc:700,src:"e",dv:{},fam:["flat","alu","aluS","scrap"],ad:0,aluDuty:0},
+ KZ:{n:"Kazahstan",hrc:560,src:"e",dv:{},fam:["flat","semi"],ad:0,aluDuty:.03},
+ GB:{n:"Regatul Unit",hrc:760,src:"e",dv:{},fam:["long","scrap"],ad:0,aluDuty:0},
+ NO:{n:"Norvegia",hrc:0,src:"e",dv:{},fam:["alu","aluS"],ad:0,aluDuty:0,ex:true},
+ IS:{n:"Islanda",hrc:0,src:"e",dv:{},fam:["alu"],ad:0,aluDuty:0,ex:true},
+ CH:{n:"Elveția",hrc:780,src:"e",dv:{},fam:["long"],ad:0,aluDuty:0,ex:true},
+ RU:{n:"Rusia",hrc:450,src:"e",dv:{},fam:["flat","long","semi","pig","dri","alu","aluS"],ad:0,aluDuty:.03,sanc:["EU","GB","US","CA","AU","JP"]},
+ EU:{n:"Uniunea Europeană",hrc:805,src:"v",dv:{},fam:["flat","long","semi","scrap","alu","aluS"],ad:0,aluDuty:0,euOrigin:true}
+};
+// preț intern de referință pentru producția locală, acolo unde diferă de prețul de export [V/E]
+const DOMESTIC = {CN:388,US:880,TR:580,IN:640,JP:640,KR:620,BR:640};
+// prețuri FOB speciale [E]
+const SPECIAL = {
+ PIG:{UA:350,IN:370,CN:380,ZA:370,BR:360},
+ HBI:{OM:310,AE:315,SA:315,DZ:305,IN:290,EG:310},
+ SCRAP:{US:350,GB:340,JP:330,CA:345,KR:335,BR:330}
+};
+const ALU_ORIGIN_ADJ = {NO:30,IS:30,CN:-40,IN:-20,MZ:-10};
+
+/* Regiuni de origine. type: sea (pleacă dintr-un nod maritim) sau land (pleacă pe uscat spre fabrică) */
+const REGIONS = [
+ {c:"TR",n:"Ereğli: Erdemir (coasta Mării Negre)",type:"sea",node:"BS_S",fam:["flat"]},
+ {c:"TR",n:"Marmara / Gebze: Çolakoğlu, Habaș",type:"sea",node:"TR_MAR",fam:["flat","long","semi","aluS"]},
+ {c:"TR",n:"Iskenderun: İsdemir, Tosyalı",type:"sea",node:"TR_ISK",fam:["flat","long","semi"]},
+ {c:"TR",n:"Istanbul pe camion (prin Kapıkule)",type:"land",lat:41.0,lon:28.97,mode:"truck",border:"KAPIKULE",fam:["flat","long","aluS"]},
+ {c:"UA",n:"Est: Kryvyi Rih, Zaporizhzhia, Kamianske (combinate oprite)",type:"land",lat:47.91,lon:33.39,mode:"uarail",border:"UA_RAIL",loc:{S:.9},fam:["flat","long","semi","pig"]},
+ {c:"UA",n:"Est pe mare prin Pivdennyi",type:"sea",node:"BS_N",loc:{S:.9},fam:["flat","long","semi","pig"]},
+ {c:"UA",n:"Est pe Dunăre prin Izmail",type:"sea",node:"DANUBE",loc:{S:.9},fam:["flat","long","semi","pig"]},
+ {c:"UA",n:"Vest: depozite, relaminare (Lviv)",type:"land",lat:49.84,lon:24.03,mode:"uarail",border:"UA_RAIL",loc:{S:.5},fam:["long","flat"]},
+ {c:"RS",n:"Smederevo: HBIS (2,2 Mt/an)",type:"land",lat:44.66,lon:20.93,mode:"rail",border:"WB_BORDER",fam:["flat"]},
+ {c:"BA",n:"Zenica: ArcelorMittal",type:"land",lat:44.20,lon:17.91,mode:"rail",border:"WB_BORDER",fam:["long","semi"]},
+ {c:"MK",n:"Skopje: Makstil",type:"land",lat:42.0,lon:21.43,mode:"truck",border:"WB_BORDER",fam:["flat"]},
+ {c:"EG",n:"Alexandria: Ezz Steel",type:"sea",node:"EG_ALX",fam:["flat","long","dri"]},
+ {c:"EG",n:"Ain Sokhna / Suez",type:"sea",node:"SUEZ_S",loc:{W:.001},fam:["flat","long","dri"]},
+ {c:"DZ",n:"Oran / Bethioua: Tosyalı Algérie",type:"sea",node:"DZ",fam:["long","flat","dri"]},
+ {c:"MA",n:"Jorf Lasfar / Casablanca",type:"sea",node:"MA",fam:["long","flat"]},
+ {c:"IN",n:"Gujarat / Hazira: AM/NS India",type:"sea",node:"IN_W",fam:["flat","long","semi","dri"]},
+ {c:"IN",n:"Dolvi / Goa: JSW",type:"sea",node:"IN_W",extra:150,fam:["flat","long","pig"]},
+ {c:"IN",n:"Odisha / Paradip: Tata, Vedanta (aluminiu)",type:"sea",node:"IN_E",fam:["flat","pig","alu","aluS"]},
+ {c:"CN",n:"Hebei / Tangshan: HBIS",type:"sea",node:"CN_N",fam:["flat","long","semi","pig"]},
+ {c:"CN",n:"Jiangsu / Shanghai: Shagang, Baowu",type:"sea",node:"CN_E",fam:["flat","long","semi","alu","aluS"]},
+ {c:"KR",n:"Gwangyang / Pohang: POSCO; Dangjin: Hyundai",type:"sea",node:"KR",fam:["flat","long","scrap"]},
+ {c:"JP",n:"Kimitsu / Fukuyama: Nippon Steel, JFE",type:"sea",node:"JP",fam:["flat","scrap"]},
+ {c:"TW",n:"Kaohsiung: China Steel",type:"sea",node:"TW",fam:["flat"]},
+ {c:"VN",n:"Ha Tinh: Formosa; Dung Quat: Hoa Phat",type:"sea",node:"VN",fam:["flat","long"]},
+ {c:"ID",n:"Cilegon: Krakatau; Morowali",type:"sea",node:"ID",fam:["flat","alu"]},
+ {c:"MY",n:"Bintulu: Press Metal (aluminiu)",type:"sea",node:"SG",extra:700,fam:["alu","aluS","long"]},
+ {c:"AE",n:"Jebel Ali / Abu Dhabi: EGA, Emirates Steel (în Golf)",type:"sea",node:"GULF_IN",fam:["long","semi","dri","alu","aluS"]},
+ {c:"AE",n:"Khor Fakkan / Fujairah: export „Zero Hormuz”",type:"sea",node:"GULF_OUT",pre:25,preChokes:["GULF_TRUCK"],fam:["alu","aluS","long"]},
+ {c:"BH",n:"Alba (în Golf)",type:"sea",node:"GULF_IN",fam:["alu","aluS"]},
+ {c:"BH",n:"Alba pe camion → Jeddah",type:"sea",node:"REDSEA",pre:95,preChokes:["GULF_TRUCK"],fam:["alu","aluS"]},
+ {c:"SA",n:"Jubail / Ras Al-Khair: Hadeed, Ma'aden (în Golf)",type:"sea",node:"GULF_IN",fam:["long","flat","dri","alu"]},
+ {c:"SA",n:"Jeddah: export pe Marea Roșie",type:"sea",node:"REDSEA",pre:85,preChokes:["GULF_TRUCK"],loc:{W:.001},fam:["long","dri","alu"]},
+ {c:"OM",n:"Sohar: Jindal Shadeed, Sohar Aluminium",type:"sea",node:"GULF_OUT",fam:["long","dri","alu"]},
+ {c:"MZ",n:"Maputo: Mozal",type:"sea",node:"ZA",extra:300,fam:["alu"]},
+ {c:"ZA",n:"Saldanha / Richards Bay: ArcelorMittal SA, Hillside",type:"sea",node:"ZA",fam:["flat","pig","alu"]},
+ {c:"BR",n:"Vitória / Santos: Usiminas, Gerdau, CSN",type:"sea",node:"BR",fam:["flat","semi","pig","scrap"]},
+ {c:"US",n:"Houston / Mobile: AM/NS Calvert",type:"sea",node:"US_G",fam:["flat","scrap"]},
+ {c:"MX",n:"Altamira: Ternium",type:"sea",node:"MX",fam:["flat"]},
+ {c:"CA",n:"Québec / Sept-Îles: Alouette, Rio Tinto",type:"sea",node:"CA_E",fam:["alu","aluS","flat","scrap"]},
+ {c:"KZ",n:"Temirtau: Qarmet (tren pe Coridorul de Mijloc → Poti)",type:"sea",node:"BS_E",pre:70,fam:["flat","semi"]},
+ {c:"GB",n:"Scunthorpe / Teesside: British Steel",type:"sea",node:"N_EUR",extra:250,fam:["long","scrap"]},
+ {c:"NO",n:"Sunndalsøra / Karmøy: Hydro",type:"sea",node:"N_EUR",extra:600,fam:["alu","aluS"]},
+ {c:"IS",n:"Reyðarfjörður: Alcoa Fjarðaál",type:"sea",node:"N_EUR",extra:1200,fam:["alu"]},
+ {c:"CH",n:"Gerlafingen: Stahl Gerlafingen",type:"land",lat:47.17,lon:7.57,mode:"rail",border:"CH_BORDER",fam:["long"]},
+ {c:"RU",n:"Nord-Vest: Cherepovets (Severstal) → Ust-Luga",type:"sea",node:"BALTIC",extra:250,pre:25,loc:{},fam:["flat","long","semi"],q:3},
+ {c:"RU",n:"Centru: Lipetsk (NLMK) → Novorossiysk",type:"sea",node:"BS_E",extra:150,pre:30,loc:{W:.15},fam:["flat","semi","pig"],q:2},
+ {c:"RU",n:"Urali: Magnitogorsk (MMK) → Novorossiysk",type:"sea",node:"BS_E",extra:150,pre:55,loc:{W:.15},fam:["flat","long"],q:2},
+ {c:"RU",n:"Siberia: Novokuznetsk (Evraz) → Nakhodka",type:"sea",node:"RU_FE",pre:45,loc:{},fam:["long","semi","flat"],q:2},
+ {c:"RU",n:"Siberia: Bratsk / Krasnoyarsk (Rusal) → Vanino",type:"sea",node:"RU_FE",extra:400,pre:60,loc:{},fam:["alu","aluS"],q:3},
+ {c:"RU",n:"Belgorod: Lebedinsky (HBI) → Novorossiysk",type:"sea",node:"BS_E",extra:150,pre:35,loc:{W:.15},fam:["dri"],q:2},
+ {c:"EU",n:"UE nord: Antwerpen (ArcelorMittal, Tata, thyssenkrupp)",type:"sea",node:"N_EUR",fam:["flat","long","semi","scrap","alu","aluS"]},
+ {c:"EU",n:"UE sud: Genova / Fos (Arvedi, Feralpi, ArcelorMittal Fos)",type:"sea",node:"MED_W",extra:100,fam:["flat","long","semi","scrap"]},
+ {c:"US",n:"Midwest SUA pe tren (Gary, Cleveland)",type:"land",area:"NA",lat:41.6,lon:-87.3,mode:"rail",border:"USMCA_BORDER",fam:["flat","scrap"]},
+ {c:"CA",n:"Hamilton / Sault Ste. Marie pe tren",type:"land",area:"NA",lat:43.25,lon:-79.85,mode:"rail",border:"USMCA_BORDER",fam:["flat","alu"]},
+ {c:"MX",n:"Monterrey pe tren: Ternium",type:"land",area:"NA",lat:25.67,lon:-100.31,mode:"rail",border:"USMCA_BORDER",fam:["flat"]}
+];
+REGIONS.forEach(r=>{ if(r.type==="land"&&!r.area) r.area="EUR"; });
+// calitate maximă pe care o poate livra regiunea: 1 comercial/construcții, 2 industrial certificat (S355, EN/ASTM), 3 auto/premium [E]
+const Q_COUNTRY={KR:3,JP:3,EU:3,US:3,CA:3,TW:3,BH:3,NO:3,IS:3,DZ:1,MA:1,MK:1};
+const Q_PREMIUM=/Ereğli|Jiangsu|Hazira|Dolvi|Odisha|Vitória|Gwangyang|Kimitsu/;
+REGIONS.forEach(r=>{ if(r.q===undefined) r.q=Q_PREMIUM.test(r.n)?3:(Q_COUNTRY[r.c]||2); });
+
+/* Producători din UE (fără CBAM, cote sau antidumping) */
+const EU_MILLS = [
+ {n:"Košice, SK: Nippon Steel Slovakia",lat:48.65,lon:21.26,hrc:795,fam:["flat"]},
+ {n:"Dąbrowa Górnicza, PL: ArcelorMittal Poland",lat:50.33,lon:19.18,hrc:805,fam:["flat","long"]},
+ {n:"Linz, AT: voestalpine",lat:48.29,lon:14.33,hrc:815,fam:["flat"]},
+ {n:"Duisburg, DE: thyssenkrupp",lat:51.48,lon:6.75,hrc:805,fam:["flat"]},
+ {n:"Gent, BE: ArcelorMittal",lat:51.11,lon:3.80,hrc:805,fam:["flat"]},
+ {n:"IJmuiden, NL: Tata Steel",lat:52.46,lon:4.60,hrc:805,fam:["flat"]},
+ {n:"Dunkerque, FR: ArcelorMittal",lat:51.03,lon:2.30,hrc:805,fam:["flat"]},
+ {n:"Avilés / Gijón, ES: ArcelorMittal",lat:43.55,lon:-5.92,hrc:790,fam:["flat","long"]},
+ {n:"Taranto, IT: Acciaierie d'Italia (aprovizionare redusă)",lat:40.47,lon:17.24,hrc:790,fam:["flat"],risk:.5},
+ {n:"Raahe, FI: SSAB",lat:64.68,lon:24.48,hrc:810,fam:["flat"]},
+ {n:"Lonato / Brescia, IT: Feralpi, Pittini",lat:45.46,lon:10.48,hrc:790,fam:["long","semi","scrap"]},
+ {n:"Barcelona, ES: Celsa",lat:41.35,lon:2.10,hrc:790,fam:["long","semi","scrap"]},
+ {n:"Almyros, GR: Sovel, Hellenic Halyvourgia",lat:39.18,lon:22.76,hrc:790,fam:["long","semi"]},
+ {n:"Slatina, RO: Alro (aluminiu)",lat:44.43,lon:24.37,hrc:0,fam:["alu","aluS"],q:true},
+ {n:"Dunkerque, FR: Aluminium Dunkerque",lat:51.03,lon:2.30,hrc:0,fam:["alu","aluS"]},
+ {n:"Liberty Galați, RO (oprit, de vânzare)",lat:45.44,lon:28.05,hrc:0,fam:[],off:true}
+];
+const EU_LONG = {long:640,semi:560,scrap:340};
+const EU_ALU_PREM = Math.round(485*USD); // prima duty-paid Rotterdam
+
+/* Porturi de intrare în UE */
+const GATEWAYS = [
+ {n:"Rotterdam",node:"N_EUR",lat:51.95,lon:4.14},{n:"Antwerpen",node:"N_EUR",lat:51.26,lon:4.40},{n:"Hamburg",node:"N_EUR",lat:53.54,lon:9.97,extra:100},
+ {n:"Le Havre",node:"N_EUR",lat:49.48,lon:0.11},{n:"Aarhus",node:"N_EUR",lat:56.15,lon:10.22,extra:250},{n:"Göteborg",node:"N_EUR",lat:57.70,lon:11.95,extra:300},
+ {n:"Dublin",node:"N_EUR",lat:53.35,lon:-6.20,extra:450},{n:"Gdańsk",node:"BALTIC",lat:54.40,lon:18.67},{n:"Klaipėda",node:"BALTIC",lat:55.71,lon:21.13,extra:80},
+ {n:"Riga",node:"BALTIC",lat:56.97,lon:24.10,extra:150},{n:"Tallinn",node:"BALTIC",lat:59.45,lon:24.75,extra:220},{n:"Helsinki",node:"BALTIC",lat:60.15,lon:24.95,extra:250},
+ {n:"Bilbao",node:"ATL_IB",lat:43.35,lon:-3.04,extra:300},{n:"Sines",node:"ATL_IB",lat:37.95,lon:-8.87},{n:"Leixões (Porto)",node:"ATL_IB",lat:41.18,lon:-8.70,extra:120},
+ {n:"Valencia",node:"MED_W",lat:39.45,lon:-0.32,extra:-150},{n:"Barcelona",node:"MED_W",lat:41.35,lon:2.16},{n:"Fos / Marsilia",node:"MED_W",lat:43.40,lon:4.90,extra:80},
+ {n:"Genova",node:"MED_W",lat:44.40,lon:8.92,extra:120},{n:"Taranto",node:"MED_C",lat:40.47,lon:17.20,extra:200},{n:"Valletta",node:"MED_C",lat:35.90,lon:14.51,extra:60},
+ {n:"Koper",node:"ADRIATIC",lat:45.55,lon:13.73,extra:250},{n:"Trieste",node:"ADRIATIC",lat:45.65,lon:13.76,extra:250},{n:"Rijeka",node:"ADRIATIC",lat:45.33,lon:14.43,extra:230},
+ {n:"Pireu",node:"AEGEAN",lat:37.94,lon:23.63},{n:"Salonic",node:"AEGEAN",lat:40.63,lon:22.93,extra:150},{n:"Limassol",node:"PSAID",lat:34.65,lon:33.02,extra:130},
+ {n:"Constanța",node:"BS_W",lat:44.17,lon:28.66},{n:"Varna",node:"BS_W",lat:43.20,lon:27.92,extra:40},{n:"Burgas",node:"BS_W",lat:42.49,lon:27.48,extra:70}
+].map(g=>({...g,eu:true}));
+// porturi în afara UE (folosite explicit de destinațiile globale)
+const GW_WORLD = {
+ Immingham:{node:"N_EUR",lat:53.63,lon:-0.19,extra:200}, Oslo:{node:"N_EUR",lat:59.90,lon:10.75,extra:350}, Bar:{node:"ADRIATIC",lat:42.09,lon:19.09,extra:150},
+ Ambarli:{node:"TR_MAR",lat:40.97,lon:28.69}, Iskenderun:{node:"TR_ISK",lat:36.59,lon:36.17},
+ Houston:{node:"US_G",lat:29.73,lon:-95.27}, NewOrleans:{node:"US_G",lat:29.95,lon:-90.06,extra:300}, Baltimore:{node:"US_E",lat:39.26,lon:-76.58,extra:150}, LosAngeles:{node:"US_W",lat:33.74,lon:-118.26},
+ Montreal:{node:"CA_E",lat:45.50,lon:-73.55,extra:350}, Altamira:{node:"MX",lat:22.48,lon:-97.86}, Manzanillo:{node:"MX_P",lat:19.05,lon:-104.31},
+ Santos:{node:"BR",lat:-23.96,lon:-46.30,extra:400}, BuenosAires:{node:"AR",lat:-34.60,lon:-58.37}, SanAntonio:{node:"CL",lat:-33.59,lon:-71.61}, Callao:{node:"PE",lat:-12.05,lon:-77.15}, Cartagena:{node:"CARIB",lat:10.40,lon:-75.53,extra:300},
+ Shanghai:{node:"CN_E",lat:31.23,lon:121.49}, Tianjin:{node:"CN_N",lat:38.98,lon:117.75}, Nagoya:{node:"JP",lat:35.08,lon:136.88}, Ulsan:{node:"KR",lat:35.50,lon:129.38}, Kaohsiung:{node:"TW",lat:22.61,lon:120.28},
+ HoChiMinh:{node:"VN",lat:10.77,lon:106.76,extra:450}, LaemChabang:{node:"TH",lat:13.08,lon:100.88}, Jakarta:{node:"ID",lat:-6.10,lon:106.88}, PortKlang:{node:"SG",lat:3.00,lon:101.39,extra:200}, Manila:{node:"PH",lat:14.59,lon:120.97},
+ NhavaSheva:{node:"IN_W",lat:18.95,lon:72.95}, Chennai:{node:"IN_E",lat:13.10,lon:80.30,extra:400}, Karachi:{node:"PK",lat:24.84,lon:66.98}, Chittagong:{node:"BD",lat:22.31,lon:91.80},
+ JebelAli:{node:"GULF_IN",lat:25.01,lon:55.06}, KhorFakkan:{node:"GULF_OUT",lat:25.35,lon:56.36}, Dammam:{node:"GULF_IN",lat:26.50,lon:50.21}, Jeddah:{node:"REDSEA",lat:21.48,lon:39.17},
+ Alexandria:{node:"EG_ALX",lat:31.18,lon:29.87}, AinSokhna:{node:"SUEZ_S",lat:29.60,lon:32.35}, Casablanca:{node:"MA",lat:33.61,lon:-7.62}, Lagos:{node:"NG",lat:6.44,lon:3.39}, Mombasa:{node:"KE",lat:-4.06,lon:39.67}, Durban:{node:"ZA",lat:-29.87,lon:31.03},
+ Melbourne:{node:"AU_E",lat:-37.84,lon:144.92}
+};
+
+/* Destinații: hub-ul industrial al fiecărei țări din UE */
+const DESTS = [
+ ["AT","Austria","Viena",48.21,16.37],["BE","Belgia","Bruxelles",50.85,4.35],["BG","Bulgaria","Sofia",42.70,23.32],["HR","Croația","Zagreb",45.81,15.98],
+ ["CY","Cipru","Limassol",34.68,33.04],["CZ","Cehia","Ostrava",49.82,18.26],["DK","Danemarca","Aarhus",56.15,10.21],["EE","Estonia","Tallinn",59.44,24.75],
+ ["FI","Finlanda","Tampere",61.50,23.76],["FR","Franța","Lyon",45.76,4.84],["DE","Germania","Stuttgart",48.78,9.18],["GR","Grecia","Atena",37.98,23.73],
+ ["HU","Ungaria","Budapesta",47.50,19.04],["IE","Irlanda","Dublin",53.35,-6.26],["IT","Italia","Milano",45.46,9.19],["LV","Letonia","Riga",56.95,24.11],
+ ["LT","Lituania","Kaunas",54.90,23.89],["LU","Luxemburg","Luxemburg",49.61,6.13],["MT","Malta","Valletta",35.90,14.51],["NL","Țările de Jos","Eindhoven",51.44,5.47],
+ ["PL","Polonia","Katowice",50.26,19.02],["PT","Portugalia","Porto",41.15,-8.61],["RO","România","Pitești",44.86,24.87],["SK","Slovacia","Bratislava",48.15,17.11],
+ ["SI","Slovenia","Ljubljana",46.06,14.51],["ES","Spania","Madrid",40.42,-3.70],["SE","Suedia","Göteborg",57.71,11.97]
+].map(([c,n,hub,lat,lon])=>({c,n,hub,lat,lon,bloc:"EU",reg:"EU",area:"EUR",prodCC:"EU",grp:"Uniunea Europeană"}));
+// destinații din restul lumii: [cod, nume, hub, lat, lon, regim, porturi, zonă, cod producție locală, grup]
+const WORLD_DESTS = [
+ ["GB","Regatul Unit","Birmingham",52.49,-1.89,"GB",["Immingham"],"GB","GB","Europa (în afara UE)"],
+ ["NO","Norvegia","Oslo",59.91,10.75,"DEF",["Oslo"],"NO","","Europa (în afara UE)"],
+ ["CH","Elveția","Zürich",47.37,8.54,"DEF",["Rotterdam","Genova","Antwerpen"],"EUR","CH","Europa (în afara UE)"],
+ ["RS","Serbia","Belgrad",44.79,20.45,"DEF",["Constanța","Rijeka","Salonic","Bar"],"EUR","RS","Europa (în afara UE)"],
+ ["TR","Turcia","Gebze (Istanbul)",40.80,29.43,"TR",["Ambarli","Iskenderun"],"TR","TR","Europa (în afara UE)"],
+ ["US-G","SUA · Golful Mexic","Houston",29.76,-95.37,"US",["Houston","NewOrleans"],"NA","US","America de Nord"],
+ ["US-M","SUA · Midwest","Detroit",42.33,-83.05,"US",["Baltimore","Montreal","NewOrleans"],"NA","US","America de Nord"],
+ ["US-W","SUA · Coasta de vest","Los Angeles",34.05,-118.24,"US",["LosAngeles"],"NA","US","America de Nord"],
+ ["CA","Canada","Toronto",43.65,-79.38,"CA",["Montreal","Baltimore"],"NA","CA","America de Nord"],
+ ["MX","Mexic","Monterrey",25.67,-100.31,"MX",["Altamira","Manzanillo"],"NA","MX","America de Nord"],
+ ["BR","Brazilia","São Paulo",-23.55,-46.63,"BR",["Santos"],"SA","BR","America de Sud"],
+ ["AR","Argentina","Buenos Aires",-34.60,-58.38,"DEF",["BuenosAires"],"SA","","America de Sud"],
+ ["CL","Chile","Santiago",-33.45,-70.67,"DEF",["SanAntonio"],"SA","","America de Sud"],
+ ["PE","Peru","Lima",-12.05,-77.04,"DEF",["Callao"],"SA","","America de Sud"],
+ ["CO","Columbia","Bogotá",4.71,-74.07,"DEF",["Cartagena"],"SA","","America de Sud"],
+ ["CN","China","Shanghai",31.23,121.47,"CN",["Shanghai","Tianjin"],"AS","CN","Asia și Pacific"],
+ ["JP","Japonia","Nagoya",35.18,136.91,"DEF",["Nagoya"],"AS","JP","Asia și Pacific"],
+ ["KR","Coreea de Sud","Ulsan",35.54,129.31,"DEF",["Ulsan"],"AS","KR","Asia și Pacific"],
+ ["TW","Taiwan","Taichung",24.15,120.67,"DEF",["Kaohsiung"],"AS","TW","Asia și Pacific"],
+ ["VN","Vietnam","Ho Chi Minh",10.82,106.63,"DEF",["HoChiMinh"],"AS","VN","Asia și Pacific"],
+ ["TH","Thailanda","Bangkok",13.76,100.50,"DEF",["LaemChabang"],"AS","","Asia și Pacific"],
+ ["ID","Indonezia","Jakarta",-6.21,106.85,"DEF",["Jakarta"],"AS","ID","Asia și Pacific"],
+ ["MY","Malaezia","Kuala Lumpur",3.14,101.69,"DEF",["PortKlang"],"AS","MY","Asia și Pacific"],
+ ["PH","Filipine","Manila",14.60,120.98,"DEF",["Manila"],"AS","","Asia și Pacific"],
+ ["IN","India","Pune",18.52,73.86,"IN",["NhavaSheva","Chennai"],"AS","IN","Asia și Pacific"],
+ ["PK","Pakistan","Karachi",24.86,67.01,"DEF",["Karachi"],"AS","","Asia și Pacific"],
+ ["BD","Bangladesh","Dhaka",23.81,90.41,"DEF",["Chittagong"],"AS","","Asia și Pacific"],
+ ["AU","Australia","Melbourne",-37.81,144.96,"DEF",["Melbourne"],"AU","","Asia și Pacific"],
+ ["AE","Emiratele Arabe Unite","Dubai",25.20,55.27,"DEF",["JebelAli","KhorFakkan"],"ME","AE","Orientul Mijlociu"],
+ ["SA","Arabia Saudită","Riyadh",24.71,46.68,"DEF",["Dammam","Jeddah"],"ME","SA","Orientul Mijlociu"],
+ ["EG","Egipt","Cairo",30.04,31.24,"DEF",["Alexandria","AinSokhna"],"AF","EG","Africa"],
+ ["MA","Maroc","Casablanca",33.57,-7.59,"DEF",["Casablanca"],"AF","MA","Africa"],
+ ["NG","Nigeria","Lagos",6.52,3.38,"DEF",["Lagos"],"AF","","Africa"],
+ ["KE","Kenya","Nairobi",-1.29,36.82,"DEF",["Mombasa"],"AF","","Africa"],
+ ["ZA","Africa de Sud","Johannesburg",-26.20,28.05,"DEF",["Durban"],"AF","ZA","Africa"]
+].map(([c,n,hub,lat,lon,reg,gws,area,prodCC,grp])=>({c,n,hub,lat,lon,bloc:"W",reg,gws,area,prodCC,grp}));
+DESTS.push(...WORLD_DESTS);
+DESTS.forEach(d=>{ d.sanc=d.bloc==="EU"?"EU":(d.c.startsWith("US")?"US":["GB","CA","AU","JP"].includes(d.c)?d.c:""); });
+const ISLANDS = new Set(["CY","MT","IE"]);
+
+/* Regimurile de import pentru destinațiile din afara UE (oțel, aluminiu) */
+const REGIMES = {
+ GB:{steel:0,alu:0,quotaOut:.5,cbamFrom:2027,cbamPrice:52,src:"v",txt:"Măsura UK din 1 iul. 2026: cote −51%, 50% peste cotă. CBAM-ul britanic începe pe 1 ian. 2027 (preț estimat ~€52/t CO₂)."},
+ US:{steel:.5,alu:.5,special:{GB:.25},src:"v",txt:"Secțiunea 232: 50% pe oțel și aluminiu (25% pentru UK, cu oțel topit în UK). Se aplică și Canadei și Mexicului."},
+ CA:{steel:0,alu:0,quotaOut:.5,exempt:["US","MX"],special:{CN:.25},src:"v",txt:"Surtaxă de 50% peste cotă pentru țările fără acordul CUSMA (până la 27 iun. 2027); China are surtaxă separată."},
+ MX:{steel:.35,alu:.1,exempt:["US","CA","EU","JP","GB","NO","IS","CH","VN","MY"],src:"v",txt:"Din 1 ian. 2026: 5–50% pentru țările fără acord de liber schimb; oțelul ~35% (unele produse 50%)."},
+ IN:{steel:.075,flat:.115,alu:.075,src:"v",txt:"Salvgardare de 11,5% pe oțelul plat (21 apr. 2026–20 apr. 2027), plus taxa vamală de bază."},
+ BR:{steel:.12,quotaOut:.25,alu:.1,src:"v",txt:"Cote de import: 10–16% în cotă, 25% peste cotă."},
+ CN:{steel:.05,alu:.05,src:"e",txt:"Taxă vamală de bază ~5% (estimare); piața internă e cea mai ieftină din lume."},
+ TR:{steel:.10,alu:.06,exempt:["EU"],src:"e",txt:"Taxe vamale și antidumping pe oțelul laminat la cald; scutire pentru UE (acord de liber schimb)."},
+ DEF:{steel:.05,alu:.05,src:"e",txt:"Taxă vamală medie ~5% (estimare); acordurile de liber schimb nu sunt modelate."}
+};
+
+/* ======================= MOTOR ======================= */
+const state = {dest:"PT",prod:"HRC",qty:5000,quality:2,sort:"cost",sel:0,alpha:.6,quota:"in",year:2026,verified:false,stock:.3,penalty:400,closed:new Set(Object.keys(CHOKES).filter(k=>CHOKES[k].closed))};
+
+const R = d=>d*Math.PI/180;
+function hav(a,b,c,d){const x=Math.sin(R(c-a)/2)**2+Math.cos(R(a))*Math.cos(R(c))*Math.sin(R(d-b)/2)**2;return 6371*2*Math.asin(Math.sqrt(x));}
+const ADJ = {};
+EDGES.forEach(([a,b,nm,ch])=>{(ADJ[a]=ADJ[a]||[]).push({to:b,nm,ch:ch||[]});(ADJ[b]=ADJ[b]||[]).push({to:a,nm,ch:ch||[]});});
+const routeCache = new Map();
+function seaRoute(from,to,banned){
+  const key = from+">"+to+"|"+[...banned].sort().join(",");
+  if(routeCache.has(key)) return routeCache.get(key);
+  const dist={},prev={},done=new Set();dist[from]=0;
+  while(true){
+    let u=null,best=Infinity;
+    for(const k in dist){ if(!done.has(k)&&dist[k]<best){best=dist[k];u=k;} }
+    if(u===null||u===to) break;
+    done.add(u);
+    for(const e of (ADJ[u]||[])){
+      if(e.ch.some(c=>banned.has(c))) continue;
+      const nd=dist[u]+e.nm;
+      if(nd<(dist[e.to]??Infinity)){dist[e.to]=nd;prev[e.to]={from:u,ch:e.ch};}
+    }
+  }
+  let res=null;
+  if(from===to) res={nm:0,nodes:[from],chokes:[]};
+  else if(dist[to]!==undefined){
+    const nodes=[to],chokes=[];let cur=to;
+    while(cur!==from){const p=prev[cur];p.ch.forEach(c=>{if(!chokes.includes(c))chokes.unshift(c)});nodes.unshift(p.from);cur=p.from;}
+    res={nm:dist[to],nodes,chokes};
+  }
+  routeCache.set(key,res);return res;
+}
+const gwCache=new Map();
+function gatewaysFor(d){
+  if(gwCache.has(d.c)) return gwCache.get(d.c);
+  const r=gatewaysFor0(d); gwCache.set(d.c,r); return r;
+}
+function gatewaysFor0(d){
+  if(d.gws){
+    return d.gws.map(n=>{ const g=GW_WORLD[n]?{n:n.replace(/([a-z])([A-Z])/g,"$1 $2"),...GW_WORLD[n]}:GATEWAYS.find(x=>x.n===n); return {...g,km:hav(g.lat,g.lon,d.lat,d.lon)*1.25}; });
+  }
+  const list=GATEWAYS.map(g=>({...g,km:hav(g.lat,g.lon,d.lat,d.lon)*1.25})).sort((a,b)=>a.km-b.km);
+  const near=list.filter(g=>g.km<=1500);
+  return near.length>=3?near:list.slice(0,3);
+}
+function lotFactor(q){ return q<1000?1.6:q<5000?1.25:q<25000?1:0.85; }
+function inland(km){ if(km<15) return 0; return Math.min(.04*km+8,.065*km); }
+function priceFOB(cc,p){
+  const C=COUNTRIES[cc];
+  if(cc==="EU"){
+    if(p.fam==="flat") return 805+p.sp;
+    if(p.fam==="long") return EU_LONG.long+p.sp+75;
+    if(p.fam==="semi"||p.fam==="scrap") return EU_LONG[p.fam];
+    if(p.fam==="alu") return LME_EUR+EU_ALU_PREM;
+    if(p.fam==="aluS") return LME_EUR+EU_ALU_PREM+ALUS_ADD;
+    return null;
+  }
+  if(p.fam==="pig"||p.fam==="dri"||p.fam==="scrap"){ const v=(SPECIAL[p.id]||{})[cc]; return v||null; }
+  if(p.fam==="alu") return LME_EUR+ALU_PREM+(ALU_ORIGIN_ADJ[cc]||0);
+  if(p.fam==="aluS") return LME_EUR+ALU_PREM+ALUS_ADD+(ALU_ORIGIN_ADJ[cc]||0);
+  if(!C.hrc) return null;
+  return C.hrc+p.sp;
+}
+function dvFor(cc,p){
+  const C=COUNTRIES[cc];
+  if(p.fam==="scrap") return {dv:0,tag:"e",none:true};
+  if(C.ex||C.euOrigin) return {dv:0,tag:"v",ex:true};
+  const own=C.dv[p.fam];
+  if(state.verified&&C.lowReal&&["flat","long","semi","dri"].includes(p.fam)) return {dv:0.8,tag:"e",verified:true};
+  if(own!==undefined) return {dv:own*(p.fam==="aluS"?1.1:1),tag:C.dvs||"e"};
+  return {dv:FALLBACK_DV[p.fam]*(p.fam==="aluS"?1.1:1),tag:"q",fb:true};
+}
+function cbamFor(cc,p,year){
+  const d=dvFor(cc,p); if(d.none||d.ex) return {v:0,...d};
+  const y=YEARS[year];
+  return {v:Math.max(0,d.dv*(1+y.mk)-BENCH[p.fam]*y.cf)*CBAM_PRICE,...d};
+}
+// riscul de livrare = 1 − Π(1 − p) peste toate probabilitățile reale de pe rută (război, meteo, blocaj, furnizor oprit)
+function combineRisk(parts){
+  const agg={W:0,M:0,O:0,S:0};
+  for(const f of parts) for(const k of ["W","M","O","S"]) agg[k]=1-(1-agg[k])*(1-(f[k]||0));
+  return {score:Math.round(1000*(1-(1-agg.W)*(1-agg.M)*(1-agg.O)*(1-agg.S)))/10,agg};
+}
+function isSteel(p){return ["flat","long","semi"].includes(p.fam);}
+
+// costuri finale ale unei variante de transport
+function finalize(o){
+  const {cc,p,base,legCost,days,chokes,loc,label,path,eu,millRisk,gw,dest}=o;
+  const C=eu?null:COUNTRIES[cc];
+  const cif=base+legCost.freight;
+  const ins=.0025*base+chokes.reduce((s,c)=>s+CHOKES[c].prem,0);
+  const capital=base*.08*days/365;
+  let duty=0,quotaX=0,cb={v:0};
+  const world=dest&&dest.bloc!=="EU";
+  if(!eu&&world){
+    const g=REGIMES[dest.reg]||REGIMES.DEF;
+    const steel=isSteel(p)||["pig","dri"].includes(p.fam);
+    if(!(g.exempt||[]).includes(cc)){
+      let rate=steel?g.steel:(["alu","aluS"].includes(p.fam)?g.alu:0);
+      if(g.special&&g.special[cc]!==undefined&&(steel||p.fam.startsWith("alu"))) rate=g.special[cc];
+      if(steel&&p.fam==="flat"&&g.flat) rate=g.flat;
+      if(p.fam==="scrap") rate=0;
+      duty=rate*cif;
+      if(g.quotaOut&&isSteel(p)&&(state.quota!=="in")) quotaX=g.quotaOut*cif;
+    }
+    if(g.cbamFrom&&state.year>=g.cbamFrom&&!C.euOrigin){ const c0=cbamFor(cc,p,state.year); cb={v:c0.v*g.cbamPrice/CBAM_PRICE,tag:"e"}; }
+  } else if(!eu){
+    if(isSteel(p)&&(p.fam==="flat"||C.adAll)) duty+=C.ad*cif;
+    if(p.id==="HRC"&&C.adFixed) duty+=C.adFixed;
+    if(p.fam==="alu") duty+=C.aluDuty*cif;
+    if(p.fam==="aluS") duty+=(C.aluDuty?0.075:0)*cif;
+    const qOut = isSteel(p) && !C.ex && (state.quota==="out" || (state.quota==="azi" && C.quotaToday && p.fam==="flat"));
+    if(qOut) quotaX=.5*cif;
+    cb=cbamFor(cc,p,state.year);
+  }
+  const fees=chokes.reduce((s,c)=>s+CHOKES[c].fee,0);
+  const transport=legCost.freight+legCost.port+legCost.inland+legCost.pre+fees;
+  const total=base+transport+ins+capital+duty+quotaX+cb.v;
+  const parts=[loc||{}].concat(chokes.map(c=>CHOKES[c]));
+  if(eu) parts.push({S:millRisk||0});
+
+  const rk=combineRisk(parts);
+  return {cc,eu,label,path,chokes,gw:gw||"",days:Math.round(days),base,transport,ins:ins+capital,duty,quotaX,cbam:cb.v,cbTag:cb.tag,total,risk:rk.score,agg:rk.agg};
+}
+
+function candidates(dest,p,banned,onlyCC){
+  const out=[];
+  const gws=gatewaysFor(dest);
+  for(const r of REGIONS){
+    if(onlyCC&&r.c!==onlyCC) continue;
+    if(!r.fam.includes(p.fam)) continue;
+    if(r.c===dest.prodCC||(dest.bloc==="EU"&&r.c==="EU")) continue;
+    if(r.type==="land"&&r.area!==dest.area) continue;
+    if((COUNTRIES[r.c].sanc||[]).includes(dest.sanc)) continue;
+    if(r.q<state.quality) continue;
+    const C=COUNTRIES[r.c]; if(!C.fam.includes(p.fam)) continue;
+    const base0=priceFOB(r.c,p); if(!base0) continue;
+    const base=base0+(state.quality===3&&p.fam==="flat"?40:0);
+    const preCh=r.preChokes||[];
+    if(preCh.some(c=>banned.has(c)||state.closed.has(c))) continue;
+    if(r.type==="sea"){
+      for(const g of gws){
+        const rt=seaRoute(r.node,g.node,new Set([...banned,...state.closed]));
+        if(!rt) continue;
+        const nm=Math.max(0,rt.nm+(r.extra||0)+(g.extra||0));
+        const freight=USD*(15+.0038*nm)*lotFactor(state.qty);
+        const inl=ISLANDS.has(dest.c)?0:inland(g.km);
+        const days=nm/290+3+rt.chokes.length+(g.km/500);
+        const chokes=[...preCh,...rt.chokes];
+        const path=[{t:r.n.split(":")[0]},{t:"navă "+Math.round(nm).toLocaleString("ro-RO")+" Mm"},{t:"port "+g.n},...(g.km>15&&!ISLANDS.has(dest.c)?[{t:(g.km<300?"camion ":"tren ")+Math.round(g.km)+" km"}]:[])];
+        out.push(finalize({cc:r.c,p,base,legCost:{freight,port:9,inland:inl,pre:r.pre||0},days,chokes,loc:r.loc,label:r.n,gw:g.n,dest,path:{steps:path,chokes}}));
+      }
+    } else {
+      if(banned.has(r.border)||state.closed.has(r.border)) continue;
+      const km=hav(r.lat,r.lon,dest.lat,dest.lon)*1.3+(ISLANDS.has(dest.c)?0:0);
+      if(ISLANDS.has(dest.c)) continue;
+      let cost;
+      if(r.mode==="truck") cost=.11*km;
+      else if(r.mode==="uarail") cost=.05*km+45;
+      else cost=Math.min(.045*km+8,.11*km);
+      const days=km/(r.mode==="uarail"?250:450)+(r.mode==="uarail"?6:1.5);
+      out.push(finalize({cc:r.c,p,base,legCost:{freight:0,port:0,inland:cost,pre:0},days,chokes:[r.border],loc:r.loc,label:r.n,dest,path:{steps:[{t:r.n.split(":")[0]},{t:(r.mode==="truck"?"camion ":"tren ")+Math.round(km)+" km"}],chokes:[r.border]}}));
+    }
+  }
+  return out;
+}
+function euCandidates(dest,p){
+  const out=[];
+  for(const m of EU_MILLS){
+    if(m.off||!m.fam.includes(p.fam)) continue;
+    if(state.quality>=3&&/Taranto|Almyros|Barcelona|Lonato/.test(m.n)&&p.fam==="flat") continue;
+    let base;
+    if(p.fam==="alu") base=LME_EUR+EU_ALU_PREM;
+    else if(p.fam==="aluS") base=LME_EUR+EU_ALU_PREM+ALUS_ADD;
+    else if(["long","semi","scrap"].includes(p.fam)) base=EU_LONG[p.fam]+(p.fam==="long"?(p.sp+75):0);
+    else if(p.fam==="flat") base=m.hrc+p.sp;
+    else continue;
+    const km=hav(m.lat,m.lon,dest.lat,dest.lon)*1.25;
+    let inl=inland(km); if(ISLANDS.has(dest.c)) inl+=35;
+    const days=km/500+1.5+(ISLANDS.has(dest.c)?4:0);
+    out.push(finalize({cc:"EU",p,base,legCost:{freight:0,port:0,inland:inl,pre:0},days,chokes:[],loc:{},label:m.n,eu:true,dest,millRisk:m.risk||0,path:{steps:[{t:m.n.split(":")[0]},{t:(km<300?"camion ":"tren ")+Math.round(km)+" km"+(ISLANDS.has(dest.c)?" + navă":"")}],chokes:[]}}));
+  }
+  return out;
+}
+function localCandidates(dest,p){
+  if(dest.bloc==="EU") return euCandidates(dest,p);
+  const cc=dest.prodCC, C=COUNTRIES[cc];
+  if(!cc||!C||!C.fam.includes(p.fam)) return [];
+  if((Q_COUNTRY[cc]||2)<state.quality) return [];
+  let base=priceFOB(cc,p); if(!base) return [];
+  if(DOMESTIC[cc]&&["flat","long","semi"].includes(p.fam)) base=base-(C.hrc||0)+DOMESTIC[cc];
+  const loc=(REGIONS.find(r=>r.c===cc&&r.loc)||{}).loc||{};
+  return [finalize({cc:"LOCAL",p,base,legCost:{freight:0,port:0,inland:20,pre:0},days:3,chokes:[],loc:{},label:"Producție locală: "+C.n,eu:true,dest,millRisk:0,path:{steps:[{t:"oțelării din "+C.n},{t:"tren ~300 km"}],chokes:[]}})];
+}
+function allCombos(dest,p,banned){
+  const list=candidates(dest,p,banned||new Set()).concat(localCandidates(dest,p));
+  list.forEach(x=>{ x.pr=Math.min(.95,x.risk/100); x.safe=x.total/(1-x.pr); });
+  return sortCombos(list);
+}
+function sortCombos(list){
+  const k=state.sort;
+  return list.sort((a,b)=>k==="risk"?(a.risk-b.risk||a.total-b.total):k==="safe"?a.safe-b.safe:k==="time"?(a.days-b.days||a.total-b.total):a.total-b.total);
+}
+function backupChain(dest,p,primary,depth){
+  const chain=[primary]; const banned=new Set(primary.chokes);
+  const key=x=>x.label+"|"+x.gw;
+  const used=new Set([key(primary)]);
+  for(let i=0;i<(depth||5);i++){
+    const lim=Math.max(50,primary.risk);
+    const next=allCombos(dest,p,banned).filter(x=>!used.has(key(x))&&x.risk<=lim)[0];
+    if(!next) break;
+    chain.push(next); used.add(key(next)); next.chokes.forEach(c=>banned.add(c));
+  }
+  return {chain,banned};
+}
+function scoreList(list){
+  if(!list.length) return list;
+  const mn=Math.min(...list.map(x=>x.total)),mx=Math.max(...list.map(x=>x.total));
+  list.forEach(x=>{x.score=state.alpha*((x.total-mn)/((mx-mn)||1))+(1-state.alpha)*x.risk/100;});
+  return list.sort((a,b)=>a.score-b.score);
+}
+function bestPerCountry(dest,p){
+  const all=candidates(dest,p,new Set());
+  const scored=scoreList(all.slice());
+  const byC=new Map();
+  for(const x of scored) if(!byC.has(x.cc)) byC.set(x.cc,x);
+  const rows=[];
+  for(const [cc,prim] of byC){
+    const ban=new Set(prim.chokes);
+    const differs=x=>x.label!==prim.label||x.gw!==prim.gw;
+    let alts=candidates(dest,p,ban,cc).filter(differs);
+    let mode="disjoint";
+    if(!alts.length&&prim.chokes.length){
+      const worst=prim.chokes.slice().sort((a,b)=>combineRisk([CHOKES[b]]).score-combineRisk([CHOKES[a]]).score)[0];
+      alts=candidates(dest,p,new Set([worst]),cc).filter(differs);
+      mode="partial:"+worst;
+    }
+    // scor relativ la lista principală
+    const mn=Math.min(...scored.map(x=>x.total)),mx=Math.max(...scored.map(x=>x.total));
+    alts.forEach(x=>{x.score=state.alpha*((x.total-mn)/((mx-mn)||1))+(1-state.alpha)*x.risk/100;});
+    alts.sort((a,b)=>a.score-b.score);
+    rows.push({prim,backup:alts[0]||null,mode});
+  }
+  const eu=scoreList(localCandidates(dest,p));
+  const seen=new Set();
+  const euSorted=eu.slice().sort((a,b)=>a.total-b.total);
+  for(const e of euSorted){ if(seen.has(e.label)||seen.size>=3) continue; seen.add(e.label); rows.push({prim:e,backup:null,mode:"eu"}); }
+  const mn=Math.min(...rows.map(r=>r.prim.total)),mx=Math.max(...rows.map(r=>r.prim.total));
+  rows.forEach(r=>{r.prim.score=state.alpha*((r.prim.total-mn)/((mx-mn)||1))+(1-state.alpha)*r.prim.risk/100;});
+  rows.sort((a,b)=>a.prim.score-b.prim.score);
+  return rows;
+}
+
+/* ======================= AFIȘARE ======================= */
+const eur=n=>"€"+Math.round(n).toLocaleString("ro-RO");
+const riskCls=r=>r<10?"r-ok":r<30?"r-warn":"r-bad";
+const tagH=t=>t==="v"?'<span class="tag v">V</span>':t==="e"?'<span class="tag e">E</span>':'<span class="tag q">?</span>';
+const cname=cc=>cc==="LOCAL"?"Producție locală":cc==="EU"?"UE":COUNTRIES[cc].n;
+function pathHTML(path){
+  const s=path.steps.map(x=>x.t).join(" → ");
+  const ck=path.chokes.map(c=>`<span class="ckn">${CHOKES[c].n.split(" (")[0]}</span>`).join(" ");
+  return `<div class="path">${s}</div>${ck?`<div class="chips" style="display:flex;flex-wrap:wrap;gap:3px;margin-top:3px">${ck}</div>`:""}`;
+}
+
+function renderChokes(){
+  const el=document.getElementById("chokes");
+  const pc=v=>(Math.round(v*1000)/10).toString().replace(".",",")+"%";
+  el.innerHTML=Object.entries(CHOKES).map(([k,c])=>{
+    const closed=state.closed.has(k);
+    const r=combineRisk([c]).score;
+    return `<div class="ck ${closed?"closed":""}"><div class="ck-top"><h3>${c.n}</h3><button type="button" data-ck="${k}" aria-pressed="${closed}">${closed?"Închisă · redeschide":"Închide"}</button></div>
+      <div><span class="risk ${closed?"r-bad":riskCls(r)}">${closed?"închisă":"risc "+pc(r/100)}</span> <span class="sub mono">război ${pc(c.W)} · meteo ${pc(c.M)} · blocaj ${pc(c.O)}</span> ${tagH(c.src)}</div>
+      <p>${c.calc}</p><p class="who"><b>Cine impune riscul:</b> ${c.who}</p></div>`;
+  }).join("");
+  el.querySelectorAll("button[data-ck]").forEach(b=>b.addEventListener("click",()=>{
+    const k=b.dataset.ck; state.closed.has(k)?state.closed.delete(k):state.closed.add(k); routeCache.clear(); renderAll();
+  }));
+  const names=[...state.closed].map(k=>CHOKES[k].n);
+  document.getElementById("closedStatus").innerHTML=names.length?`<b>Închise acum:</b> ${names.join(", ")}. Rutele prin aceste puncte sunt excluse; backup-urile se recalculează.`:"Toate punctele sunt deschise.";
+}
+
+function renderRanking(){
+  const dest=DESTS.find(d=>d.c===state.dest), p=PRODUCTS.find(x=>x.id===state.prod);
+  document.getElementById("rankTitle").textContent=`${p.n} (CN ${p.cn}) livrat la ${dest.hub}, ${dest.n}`;
+  const rows=bestPerCountry(dest,p);
+  const g=dest.bloc==="EU"?null:(REGIMES[dest.reg]||REGIMES.DEF);
+  document.getElementById("regimeNote").innerHTML=g?`<b>Regulile de import pentru ${dest.n}:</b> ${g.txt} ${tagH(g.src)}`:`<b>Regulile de import pentru ${dest.n} (UE):</b> CBAM (${state.year}), cote cu 50% taxă peste cotă, antidumping; oțelăriile din UE nu plătesc nimic din acestea. <span class="tag v">V</span>`;
+  const body=rows.map((r,i)=>{
+    const x=r.prim,b=r.backup;
+    const pill=x.cc==="LOCAL"?'<span class="pill eu">local</span>':x.eu?'<span class="pill eu">UE</span>':(COUNTRIES[x.cc].ex?'<span class="pill ex">scutit CBAM</span>':'<span class="pill nx">import</span>');
+    const brk=`<span class="sub">bază ${eur(x.base)} · transport ${eur(x.transport)} · asig.+capital ${eur(x.ins)}${x.duty?` · vamă ${eur(x.duty)}`:""}${x.quotaX?` · <b style="color:var(--bad)">peste cotă ${eur(x.quotaX)}</b>`:""}${x.cbam?` · CBAM ${eur(x.cbam)} ${tagH(x.cbTag)}`:""}</span>`;
+    let bk;
+    if(x.eu) bk='<span class="sub">fără strâmtori; backup = următoarea oțelărie din UE din listă</span>';
+    else if(!b) bk='<span class="bk none">Fără rută de backup din această țară. Agentul trece pe alt furnizor.</span>';
+    else bk=`<div class="bk">${pathHTML(b.path)}<div class="sub">${eur(b.total)}/t (${b.total>=x.total?"+":""}${eur(b.total-x.total)}) · <span class="risk ${riskCls(b.risk)}">${b.risk}</span> · ${b.days} zile${r.mode.startsWith("partial")?` · evită doar ${CHOKES[r.mode.split(":")[1]].n}`:""}</div></div>`;
+    return `<tr class="${x.eu?"eu":""} ${i===0?"top1":""}"><td class="num">${i+1}</td>
+      <td><b>${cname(x.cc)}</b> ${pill}<div class="sub">${x.label}</div></td>
+      <td>${pathHTML(x.path)}<div class="sub">${x.days} zile</div></td>
+      <td class="num"><b>${eur(x.total)}</b></td><td>${brk}</td>
+      <td><span class="risk ${riskCls(x.risk)}">${x.risk}</span><div class="sub mono">W ${x.agg.W.toFixed(2)} M ${x.agg.M.toFixed(2)} O ${x.agg.O.toFixed(2)} R ${x.agg.R.toFixed(2)}</div></td>
+      <td>${bk}</td><td class="num">${eur(x.total*state.qty)}</td></tr>`;
+  }).join("");
+  document.querySelector("#rankTable tbody").innerHTML=body||`<tr><td colspan="8">Niciun furnizor nu are o rută deschisă pentru acest produs.</td></tr>`;
+}
+
+function renderSchema(){
+  const p=PRODUCTS.find(x=>x.id===state.prod);
+  document.getElementById("schemaTitle").textContent=`Cea mai bună sursă în fiecare piață: ${p.n}`;
+  const rows=DESTS.map(d=>{
+    const list=bestPerCountry(d,p);
+    const imp=list.filter(r=>!r.prim.eu), eu=list.filter(r=>r.prim.eu);
+    const best=imp[0]?.prim;
+    let backup=null;
+    if(best){
+      const ban=new Set(best.chokes);
+      const alt=scoreList(candidates(d,p,ban).filter(x=>x.cc!==best.cc));
+      backup=alt[0]||null;
+    }
+    const e=eu.map(r=>r.prim).sort((a,b)=>a.total-b.total)[0];
+    let verdict="—";
+    if(best&&e){const diff=e.total-best.total; verdict=diff>0?`<span class="risk r-warn">import −${eur(diff)}/t</span>`:`<span class="risk r-ok">local −${eur(-diff)}/t</span>`;}
+    else if(best) verdict='<span class="risk r-warn">doar import</span>'; else if(e) verdict='<span class="risk r-ok">doar local</span>';
+    return `<tr${d.c===state.dest?' class="top1"':""}><td><b>${d.n}</b></td><td class="sub">${d.hub}</td>
+      <td>${best?`<b>${cname(best.cc)}</b><div class="sub">${best.path.steps.map(s=>s.t).join(" → ")}</div>`:"—"}</td>
+      <td class="num">${best?`${eur(best.total)} <span class="risk ${riskCls(best.risk)}">${best.risk}</span>`:"—"}</td>
+      <td>${backup?`<b>${cname(backup.cc)}</b><div class="sub">${backup.path.steps.map(s=>s.t).join(" → ")}</div>`:'<span class="bk none">fără backup pe rute diferite</span>'}</td>
+      <td class="num">${backup?`${eur(backup.total)} <span class="risk ${riskCls(backup.risk)}">${backup.risk}</span>`:"—"}</td>
+      <td>${e?`<span class="sub">${e.label}</span>`:"—"}</td><td class="num">${e?eur(e.total):"—"}</td><td>${verdict}</td></tr>`;
+  }).join("");
+  document.querySelector("#schemaTable tbody").innerHTML=rows;
+}
+
+function renderMatrix(){
+  const head=`<tr><th>Țara de origine</th>${PRODUCTS.map(p=>`<th title="${p.n}">${p.id}<br><span style="text-transform:none;letter-spacing:0">${p.cn}</span></th>`).join("")}</tr>`;
+  const body=Object.keys(COUNTRIES).filter(cc=>cc!=="EU").map(cc=>{
+    const C=COUNTRIES[cc];
+    const cells=PRODUCTS.map(p=>{
+      if(!C.fam.includes(p.fam)) return "<td class='sub'>—</td>";
+      const f=priceFOB(cc,p); if(!f) return "<td class='sub'>—</td>";
+      const cb=cbamFor(cc,p,state.year);
+      const cbt=cb.ex?"scutit":cb.none?"în afara CBAM":eur(cb.v);
+      return `<td class="num">${eur(f)}<small>CBAM ${cbt}${cb.fb?" ?":""}</small></td>`;
+    }).join("");
+    return `<tr><td><b>${C.n}</b>${C.ex?' <span class="pill ex">scutit</span>':""}<div class="sub">HRC ${C.hrc?tagH(C.src):""} · DV ${tagH(C.dvs||"q")}</div></td>${cells}</tr>`;
+  }).join("");
+  const euRow=`<tr class="eu"><td><b>UE (referință)</b><div class="sub">ex-works, fără CBAM</div></td>${PRODUCTS.map(p=>{
+    let v=null; if(p.fam==="flat") v=805+p.sp; else if(p.fam==="long") v=EU_LONG.long+p.sp+75; else if(p.fam==="semi") v=EU_LONG.semi; else if(p.fam==="scrap") v=EU_LONG.scrap; else if(p.fam==="alu") v=LME_EUR+EU_ALU_PREM; else if(p.fam==="aluS") v=LME_EUR+EU_ALU_PREM+ALUS_ADD;
+    return v?`<td class="num">${eur(v)}<small>livrat în UE</small></td>`:"<td class='sub'>—</td>";}).join("")}</tr>`;
+  document.querySelector("#matrixTable thead").innerHTML=head;
+  document.querySelector("#matrixTable tbody").innerHTML=euRow+body;
+}
+
+function renderEUBars(){
+  const rows=Object.entries(COUNTRIES).filter(([cc,C])=>cc!=="EU"&&C.hrc&&C.fam.includes("flat")).map(([cc,C])=>({cc,n:C.n,fob:C.hrc,cb:cbamFor(cc,PRODUCTS[0],state.year).v,src:C.src}))
+    .sort((a,b)=>(a.fob+a.cb)-(b.fob+b.cb));
+  const MAX=1400, euX=805/MAX*100;
+  document.getElementById("euBars").innerHTML=rows.map(r=>`<div class="ebar"><span>${r.n} ${r.src==="v"?'<span class="tag v">V</span>':""}</span><div class="etrack"><div class="efob" style="width:${r.fob/MAX*100}%"></div><div class="ecb" style="left:${r.fob/MAX*100}%;width:${r.cb/MAX*100}%"></div><div class="eline" style="left:${euX}%"></div><span class="elab">${eur(r.fob)} + CBAM ${eur(r.cb)} = ${eur(r.fob+r.cb)}</span></div></div>`).join("")
+    +`<div class="ebar"><span><b>UE</b></span><div class="etrack"><div class="efob" style="width:${euX}%;background:var(--accent)"></div><span class="elab">${eur(805)} ex-works, fără CBAM</span></div></div>`;
+}
+
+function topFor(){ const d=DESTS.find(x=>x.c===state.dest),p=PRODUCTS.find(x=>x.id===state.prod); return bestPerCountry(d,p)[0]; }
+const PRESETS={
+  ua:{add:["UA_RAIL","ODESA","DANUBE"],msg:"Combinatele din estul Ucrainei sunt lovite, iar trenurile, Odesa și Dunărea se închid."},
+  bosfor:{add:["TRSTRAITS"],msg:"Furtună de iarnă: Bosforul și Dardanelele sunt închise."},
+  redsea:{add:["BABEL"],msg:"Houthii reiau atacurile, iar Marea Roșie se închide; Asia și Golful ocolesc prin Capul Bunei Speranțe."},
+  blacksea:{add:["BLACKSEA","BLACKSEA_COAST","ODESA","DANUBE"],msg:"Marea Neagră e închisă complet, inclusiv fâșia de coastă."},
+  hormuz:{remove:["HORMUZ"],msg:"Hormuz se redeschide: Golful Persic exportă din nou direct."},
+  reset:{reset:true,msg:"Revenire la situația din 5 decembrie 2026."}
+};
+function applyPreset(k){
+  const before=topFor();
+  const pr=PRESETS[k];
+  if(pr.reset){state.closed=new Set(Object.keys(CHOKES).filter(c=>CHOKES[c].closed));}
+  (pr.add||[]).forEach(c=>state.closed.add(c)); (pr.remove||[]).forEach(c=>state.closed.delete(c));
+  routeCache.clear(); renderAll();
+  const after=topFor();
+  document.querySelectorAll(".preset").forEach(b=>b.setAttribute("aria-pressed",b.dataset.p===k&&k!=="reset"?"true":"false"));
+  const d=DESTS.find(x=>x.c===state.dest);
+  const desc=x=>x?`<b>${cname(x.cc)}</b> (${x.label.split(":")[0]}), ${eur(x.total)}/t, risc ${x.risk}`:"niciun furnizor";
+  const same=before&&after&&before.label===after.label&&before.gw===after.gw;
+  document.getElementById("presetMsg").innerHTML=`${pr.msg}<br>Pentru fabrica din <b>${d.hub}</b>: înainte ${desc(before)} → acum ${desc(after)}. ${same?"Alegerea rămâne aceeași; se schimbă doar backup-urile de mai jos.":"Agentul schimbă furnizorul sau ruta și cere aprobarea omului."}`;
+}
+
+function renderPlan(){
+  const d=DESTS.find(x=>x.c===state.dest),p=PRODUCTS.find(x=>x.id===state.prod);
+  const rows=bestPerCountry(d,p);
+  const A=rows[0]?.prim; const tb=document.querySelector("#planTable tbody");
+  if(!A){tb.innerHTML="";document.getElementById("planMsg").textContent="";return;}
+  const B=rows.map(r=>r.prim).find(x=>x.cc!==A.cc&&!x.chokes.some(c=>A.chokes.includes(c))&&!(x.eu&&A.eu));
+  const pr=x=>Math.min(.95,x.risk/100);
+  const short=(s)=>Math.max(0,s-state.stock);
+  const opts=B?[1,.8,.7,.6,.5]:[1];
+  const res=opts.map(sa=>{
+    const sb=1-sa,pa=pr(A),pb=B?pr(B):0;
+    const metal=sa*A.total+(B?sb*B.total:0);
+    const exp=pa*(1-pb)*short(sa)+(1-pa)*pb*short(sb)+pa*pb*short(1);
+    const loss=exp*state.penalty;
+    return {sa,sb,metal,loss,total:metal+loss};
+  });
+  const best=res.reduce((m,x)=>x.total<m.total?x:m,res[0]);
+  tb.innerHTML=res.map(r=>`<tr class="${r===best?"best":""}"><td class="num">${Math.round(r.sa*100)} / ${Math.round(r.sb*100)}</td>
+    <td>${cname(A.cc)}<div class="sub">${A.label.split(":")[0]} · risc ${A.risk}</div></td>
+    <td>${B?`${cname(B.cc)}<div class="sub">${B.label.split(":")[0]} · risc ${B.risk}</div>`:"—"}</td>
+    <td class="num">${eur(r.metal)}</td><td class="num">${eur(r.loss)}</td><td class="num"><b>${eur(r.total)}</b></td><td class="num">${eur(r.total*state.qty)}</td></tr>`).join("");
+  const single=res[0];
+  document.getElementById("planMsg").innerHTML=B
+    ?`Recomandare: <b>${Math.round(best.sa*100)}% de la ${cname(A.cc)}</b> și <b>${Math.round(best.sb*100)}% de la ${cname(B.cc)}</b>. Costul așteptat e ${eur(best.total)}/t, față de ${eur(single.total)}/t cu un singur furnizor. Pe ${state.qty.toLocaleString("ro-RO")} t, diferența e de ${eur((single.total-best.total)*state.qty)}.`
+    :"Nu există un al doilea furnizor pe rute complet diferite pentru acest produs și această destinație.";
+}
+
+function renderQuotaIdea(){
+  const d=DESTS.find(x=>x.c===state.dest),p=PRODUCTS[0];
+  const keep=state.quota;
+  state.quota="in"; const a=candidates(d,p,new Set(),"TR").sort((x,y)=>x.total-y.total)[0];
+  state.quota="out"; const b=candidates(d,p,new Set(),"TR").sort((x,y)=>x.total-y.total)[0];
+  state.quota=keep;
+  const el=document.getElementById("quotaIdea");
+  if(d.bloc!=="EU"){ const g=REGIMES[d.reg]||REGIMES.DEF; el.innerHTML=`Cotele UE se deschid pe <b>1 ian., 1 apr., 1 iul. și 1 oct.</b>; cotele britanice, canadiene și braziliene funcționează la fel, pe trimestru. Pentru ${d.n}: ${g.txt}`; return; }
+  if(!a||!b){el.textContent="Cotele se deschid pe 1 ian., 1 apr., 1 iul. și 1 oct.";return;}
+  el.innerHTML=`Cotele UE se deschid pe <b>1 ian., 1 apr., 1 iul. și 1 oct.</b> și se alocă pe măsură ce mărfurile sunt vămuite. Cota Turciei pentru HRC (160.574 t pe trimestru) s-a terminat pe 1 octombrie. Pentru ${d.hub}, HRC turcesc costă <b>${eur(a.total)}/t în cotă</b> și <b>${eur(b.total)}/t peste cotă</b>. Agentul programează sosirea navei în primele zile ale trimestrului sau trece pe alt furnizor.`;
+}
+
+function renderCombos(){
+  const d=DESTS.find(x=>x.c===state.dest),p=PRODUCTS.find(x=>x.id===state.prod);
+  document.getElementById("combosTitle").textContent=`${p.n} → ${d.hub}, ${d.n} · ${state.qty.toLocaleString("ro-RO")} t · calitate ${state.quality}`;
+  const all=allCombos(d,p);
+  const seen=new Set(), list=[];
+  for(const x of all){ const k=x.cc==="EU"&&x.eu?x.label:x.cc; if(seen.has(k)) continue; seen.add(k); list.push(x); }
+  window.__combos=list;
+  if(state.sel>=list.length) state.sel=0;
+  const pc=v=>(Math.round(v*1000)/10).toString().replace(".",",");
+  document.querySelector("#combosTable tbody").innerHTML=list.map((x,i)=>{
+    const tax=x.duty+x.quotaX+x.cbam;
+    const place=x.cc==="LOCAL"?'<span class="pill eu">local</span>':x.eu?'<span class="pill eu">UE</span>':'<span class="pill nx">import</span>';
+    const reg=x.label.includes(":")?x.label:x.label;
+    return `<tr data-i="${i}" class="${i===state.sel?"sel":""}"><td class="num">${i+1}</td><td><b>${cname(x.cc)}</b> ${place}<div class="sub">${reg}</div></td><td>${pathHTML(x.path)}</td>
+      <td class="num">${x.days} zile</td><td class="num">${eur(x.base)}</td><td class="num">${eur(x.transport+x.ins)}</td><td class="num">${tax?eur(tax):"—"}</td><td class="num"><b>${eur(x.total)}</b></td>
+      <td><span class="risk ${riskCls(x.risk)}">${pc(x.risk/100)}%</span><div class="sub mono">război ${pc(x.agg.W)} · meteo ${pc(x.agg.M)} · blocaj ${pc(x.agg.O)} · furnizor ${pc(x.agg.S)}</div></td>
+      <td class="num">${eur(x.safe)}</td></tr>`;
+  }).join("")||'<tr><td colspan="10">Nicio combinație disponibilă: încearcă altă calitate sau alt metal.</td></tr>';
+  document.querySelectorAll("#combosTable tbody tr[data-i]").forEach(tr=>tr.addEventListener("click",()=>{state.sel=+tr.dataset.i;renderCombos();document.getElementById("chain").scrollIntoView({behavior:"smooth",block:"start"});}));
+  const cheapest=list.slice().sort((a,b)=>a.total-b.total)[0], safest=list.slice().sort((a,b)=>a.safe-b.safe)[0], fastest=list.slice().sort((a,b)=>a.days-b.days)[0];
+  document.getElementById("combosStatus").innerHTML=list.length?`${all.length} combinații analizate în graf, ${list.length} țări/surse afișate. <b>Cel mai ieftin:</b> ${cname(cheapest.cc)}, ${eur(cheapest.total)}/t, risc ${pc(cheapest.risk/100)}%. <b>Cel mai sigur raport:</b> ${cname(safest.cc)}, ${eur(safest.safe)}/t livrat sigur. <b>Cel mai rapid:</b> ${cname(fastest.cc)}, ${fastest.days} zile.`:"";
+  const lf=lotFactor(state.qty); document.getElementById("lotOut").textContent=(state.qty<1000?"lot mic (container/breakbulk)":state.qty<5000?"lot mic-mediu":state.qty<25000?"lot mediu (Handysize)":"lot mare (Supramax)")+` · navlu ×${lf.toString().replace(".",",")}`;
+  renderChain(list[state.sel]);
+}
+function renderChain(primary){
+  const d=DESTS.find(x=>x.c===state.dest),p=PRODUCTS.find(x=>x.id===state.prod);
+  const el=document.getElementById("chainList");
+  if(!primary){el.innerHTML="";return;}
+  const {chain}=backupChain(d,p,primary,6);
+  const pc=v=>(Math.round(v*1000)/10).toString().replace(".",",");
+  document.getElementById("chainTitle").textContent=`${cname(primary.cc)} → ${d.hub}: ruta principală și ${chain.length-1} backup-uri`;
+  el.innerHTML=chain.map((x,i)=>{
+    const nodes=[`<span class="nd o">${cname(x.cc)}<small>${x.label.split(":")[0]}</small></span>`]
+      .concat(x.chokes.map(c=>`<span class="nd c ${state.closed.has(c)?"x":""}">${CHOKES[c].n.split(" (")[0].split(" / ")[0]}<small>${CHOKES[c].src==="q"?"fără date":pc(combineRisk([CHOKES[c]]).score/100)+"%"}</small></span>`))
+      .concat(x.gw?[`<span class="nd p">port ${x.gw}</span>`]:[])
+      .concat([`<span class="nd d">${d.hub}</span>`]).join('<span class="ar">→</span>');
+    return `<div class="lane ${i===0?"primary":""}"><div class="lv">${i===0?"Ruta 1":"Backup "+i}</div><div class="nodes">${nodes}</div>
+      <div class="money"><b>${eur(x.total)}/t</b>${i?` <span class="sub">(${x.total>=primary.total?"+":""}${eur(x.total-primary.total)})</span>`:""}<br>${x.days} zile · <span class="risk ${riskCls(x.risk)}">${pc(x.risk/100)}%</span></div></div>`;
+  }).join("")+(chain.length===1?'<p class="bk none">Nu există altă rută pe puncte complet diferite.</p>':"");
+}
+
+function renderAll(){ renderChokes(); renderCombos(); renderSchema(); renderMatrix(); }
+
+function init(){
+  const ds=document.getElementById("dest"), ps=document.getElementById("prod");
+  const groups=[...new Set(DESTS.map(d=>d.grp))]; ds.innerHTML=groups.map(g=>`<optgroup label="${g}">${DESTS.filter(d=>d.grp===g).sort((a,b)=>a.n.localeCompare(b.n,"ro")).map(d=>`<option value="${d.c}">${d.n} (${d.hub})</option>`).join("")}</optgroup>`).join("");
+  ps.innerHTML=PRODUCTS.map(p=>`<option value="${p.id}">${p.n} · CN ${p.cn}</option>`).join("");
+  ds.value=state.dest; ps.value=state.prod;
+  const main=()=>{state.sel=0;renderCombos();renderSchema();};
+  document.getElementById("quality").addEventListener("change",e=>{state.quality=+e.target.value;main();});
+  document.getElementById("sort").addEventListener("change",e=>{state.sort=e.target.value;state.sel=0;renderCombos();});
+  ds.addEventListener("change",()=>{state.dest=ds.value;main();});
+  ps.addEventListener("change",()=>{state.prod=ps.value;main();});
+  const q=document.getElementById("qty"); q.addEventListener("change",()=>{state.qty=Math.max(1,+q.value||0);main();});
+
+  document.getElementById("quota").addEventListener("change",e=>{state.quota=e.target.value;main();});
+  document.getElementById("verified").addEventListener("change",e=>{state.verified=e.target.checked;renderAll();});
+
+  document.querySelectorAll(".preset").forEach(b=>b.addEventListener("click",()=>applyPreset(b.dataset.p)));
+  document.querySelectorAll(".seg button").forEach(b=>b.addEventListener("click",()=>{
+    state.year=+b.dataset.y; document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false")); renderAll();
+  }));
+  renderAll();
+}
+if(typeof document!=="undefined") init();
+</script>
