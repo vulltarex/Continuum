@@ -1,0 +1,42 @@
+/*
+ * claude-1 · #16/#17 integration styles for the Continuum control room.
+ * Additive and self-contained: Tudor's index.css (#15) is NOT modified.
+ */
+
+/* Inside our components (.cc-ui roots), roll the global Continuum element rules back to the
+   Tailwind layers so each control keeps its own utility styling. `.primary` keeps the Continuum look. */
+.cc-ui button:not(.primary),
+.cc-ui button:not(.primary):hover:not(:disabled),
+.cc-ui button:not(.primary):focus-visible,
+.cc-ui button:not(.primary):disabled,
+.cc-ui input,
+.cc-ui input:focus-visible,
+.cc-ui textarea,
+.cc-ui textarea:focus-visible,
+.cc-ui select,
+.cc-ui select:focus-visible,
+.cc-ui h1, .cc-ui h2, .cc-ui h3, .cc-ui p, .cc-ui small, .cc-ui code {
+  all: revert-layer;
+}
+
+/* Workspace tabs in the existing strip, matching .workspace-active from #15. */
+.workspace-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: #73776e;
+  font-size: 11px;
+  font-weight: 500;
+}
+.workspace-tab:hover:not(:disabled) { border-color: transparent; border-bottom-color: #dcded8; background: transparent; color: #353d31; }
+.workspace-tab[aria-selected="true"],
+.workspace-tab[aria-selected="true"]:hover:not(:disabled) { border-bottom-color: #0b8d64; color: #087452; }
+
+/* Wider left column while configuring a new procurement request. */
+.room-grid.procurement { grid-template-columns: 460px minmax(0, 1fr); }
