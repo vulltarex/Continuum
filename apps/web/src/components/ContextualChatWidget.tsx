@@ -40,10 +40,17 @@ export interface ContextualChatWidgetProps {
 }
 
 const MODE_BADGE: Record<AssistantAskResponse['mode'], { label: string; cls: string; title: string }> = {
-  LIVE: { label: 'LIVE', cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300', title: 'Answer generated live by the language model from the current state' },
-  REPLAY: { label: 'REPLAY', cls: 'border-sky-500/40 bg-sky-500/15 text-sky-300', title: 'Deterministic grounded answer (replay mode)' },
-  DEGRADED_FALLBACK: { label: 'DEGRADED', cls: 'border-amber-500/40 bg-amber-500/15 text-amber-300', title: 'Live model unavailable — deterministic fallback answer' },
+  LIVE: { label: 'LIVE', cls: 'border-emerald-200 bg-emerald-50 text-emerald-700', title: 'Answer generated live by the language model from the current state' },
+  REPLAY: { label: 'REPLAY', cls: 'border-brand-200 bg-brand-50 text-brand-700', title: 'Deterministic grounded answer (replay mode)' },
+  DEGRADED_FALLBACK: { label: 'DEGRADED', cls: 'border-amber-200 bg-amber-50 text-amber-700', title: 'Live model unavailable — deterministic fallback answer' },
 };
+
+/** Short, human label for a citation pill: "offer-rfq-…-B-B1 (B/B1 rev 2)" → "B/B1 rev 2". */
+export function citationLabel(c: AssistantCitation): string {
+  const inner = c.label.match(/\(([^()]+)\)\s*$/)?.[1];
+  const label = c.kind === 'offer' && inner ? inner : c.label;
+  return label.length > 32 ? `${label.slice(0, 31)}…` : label;
+}
 
 /** Maps a citation to a drawer target when it points at something the drawer can show. */
 export function citationTarget(c: AssistantCitation): Exclude<DrawerTarget, null> | null {
@@ -172,7 +179,7 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
   if (availability === 'unavailable' && !open) {
     return (
       <div className="pointer-events-none fixed bottom-3 right-3 z-30" role="status">
-        <span className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-[11px] text-slate-400 shadow-lg" title="The read-only assistant is not configured. Everything else works normally.">
+        <span className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] text-slate-500 shadow-lg" title="The read-only assistant is not configured. Everything else works normally.">
           <Info aria-hidden className="h-3.5 w-3.5" /> Assistant unavailable
         </span>
       </div>
@@ -190,13 +197,13 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
           id={panelId}
           role="dialog"
           aria-modal="false"
-          aria-label="Ask CarbonClear — read-only assistant"
+          aria-label="Ask Continuum — read-only assistant"
           onKeyDown={(e) => e.key === 'Escape' && close()}
-          className={`flex h-[430px] w-[360px] flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 origin-bottom-right transition duration-150 ease-out motion-reduce:transition-none ${entered ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'}`}
+          className={`flex h-[430px] w-[360px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl shadow-navy-900/20 origin-bottom-right transition duration-150 ease-out motion-reduce:transition-none ${entered ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'}`}
         >
-          <header className="flex items-center gap-2 border-b border-slate-800 px-3 py-2">
-            <Sparkles aria-hidden className="h-4 w-4 text-sky-400" />
-            <h2 className="flex-1 text-sm font-semibold text-slate-100">Ask CarbonClear</h2>
+          <header className="flex items-center gap-2 border-b border-slate-200 px-3 py-2">
+            <Sparkles aria-hidden className="h-4 w-4 text-brand-600" />
+            <h2 className="flex-1 text-sm font-semibold text-slate-900">Ask Continuum</h2>
             {lastMode && (
               <span title={MODE_BADGE[lastMode].title} className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${MODE_BADGE[lastMode].cls}`}>
                 {MODE_BADGE[lastMode].label}
@@ -206,20 +213,20 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
               type="button"
               onClick={close}
               aria-label="Close assistant"
-              className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-sky-400"
+              className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-500"
             >
               <X aria-hidden className="h-4 w-4" />
             </button>
           </header>
 
-          <p className="flex items-center gap-1.5 border-b border-slate-800 bg-slate-950/60 px-3 py-1.5 text-[11px] text-slate-400">
+          <p className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-500">
             <Lock aria-hidden className="h-3 w-3 shrink-0" /> Read-only assistant — cannot approve POs, negotiate, or modify budgets
           </p>
 
           <div ref={listRef} aria-live="polite" className="flex-1 space-y-3 overflow-y-auto px-3 py-3">
             {turns.length === 0 && (
               <div>
-                <p className="mb-2 text-xs text-slate-300">Ask about the current run. Answers use only the data on this screen.</p>
+                <p className="mb-2 text-xs text-slate-600">Ask about the current run. Answers use only the data on this screen.</p>
                 <div className="flex flex-col gap-1.5">
                   {STARTER_QUESTIONS.map((q) => (
                     <button
@@ -227,7 +234,7 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
                       type="button"
                       onClick={() => void ask(q)}
                       disabled={availability !== 'available'}
-                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-left text-xs text-slate-200 transition-colors hover:border-sky-500/60 hover:bg-sky-500/10 focus-visible:outline-2 focus-visible:outline-sky-400 disabled:opacity-50"
+                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-left text-xs text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50"
                     >
                       {q}
                     </button>
@@ -239,11 +246,11 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
             {turns.map((t) =>
               t.role === 'user' ? (
                 <div key={t.id} className="flex justify-end">
-                  <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-sky-500/20 px-3 py-2 text-xs text-sky-50">{t.content}</p>
+                  <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-brand-50 px-3 py-2 text-xs text-brand-700">{t.content}</p>
                 </div>
               ) : (
                 <div key={t.id} className="max-w-[92%]">
-                  <p className="whitespace-pre-line rounded-2xl rounded-bl-sm bg-slate-800 px-3 py-2 text-xs leading-relaxed text-slate-100">{t.content}</p>
+                  <p className="whitespace-pre-line rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 text-xs leading-relaxed text-slate-900">{t.content}</p>
                   {t.citations && t.citations.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-1" aria-label="Sources">
                       {t.citations.map((c) => {
@@ -254,14 +261,14 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
                             key={`${c.kind}-${c.id}`}
                             type="button"
                             onClick={() => onCitation(target)}
-                            title={`Open ${c.kind} details`}
-                            className={`${base} border-sky-500/40 text-sky-200 hover:bg-sky-500/15 focus-visible:outline-2 focus-visible:outline-sky-400`}
+                            title={`Open ${c.kind} details — ${c.label}`}
+                            className={`${base} border-brand-200 text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500`}
                           >
-                            <CitationIcon kind={c.kind} /> {c.label}
+                            <CitationIcon kind={c.kind} /> {citationLabel(c)}
                           </button>
                         ) : (
-                          <span key={`${c.kind}-${c.id}`} className={`${base} border-slate-700 text-slate-300`}>
-                            <CitationIcon kind={c.kind} /> {c.label}
+                          <span key={`${c.kind}-${c.id}`} className={`${base} border-slate-200 text-slate-600`}>
+                            <CitationIcon kind={c.kind} /> {citationLabel(c)}
                           </span>
                         );
                       })}
@@ -282,13 +289,13 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
               </div>
             )}
             {notice && (
-              <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">{notice}</p>
+              <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">{notice}</p>
             )}
           </div>
 
-          <footer className="border-t border-slate-800 p-2">
+          <footer className="border-t border-slate-200 p-2">
             {focusLabel && <p className="mb-1 px-1 text-[10px] text-slate-500">Focused on {focusLabel}</p>}
-            <div className="flex items-end gap-2 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 focus-within:outline-2 focus-within:outline-sky-400">
+            <div className="flex items-end gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5 focus-within:outline-2 focus-within:outline-brand-500">
               <label htmlFor={`${panelId}-input`} className="sr-only">Your question</label>
               <textarea
                 id={`${panelId}-input`}
@@ -300,14 +307,14 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={onInputKey}
                 placeholder={availability === 'available' ? 'Ask about suppliers, CBAM, costs…' : 'Assistant unavailable'}
-                className="max-h-20 min-h-[20px] flex-1 resize-none bg-transparent text-xs text-slate-100 placeholder:text-slate-500 outline-none disabled:cursor-not-allowed"
+                className="max-h-20 min-h-[20px] flex-1 resize-none bg-transparent text-xs text-slate-900 placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
               />
               <button
                 type="button"
                 onClick={() => void ask(draft)}
                 disabled={!draft.trim() || pending || availability !== 'available'}
                 aria-label="Send question"
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-sky-500 text-slate-950 transition-colors hover:bg-sky-400 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-300 disabled:bg-slate-700 disabled:text-slate-500"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-linear-to-b from-brand-500 to-brand-700 text-white shadow-sm shadow-brand-600/40 transition hover:-translate-y-px hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-400 disabled:bg-slate-200 disabled:text-slate-400"
               >
                 <ArrowUp aria-hidden className="h-3.5 w-3.5" />
               </button>
@@ -323,12 +330,14 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => (open ? close() : setOpen(true))}
-        className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold shadow-lg shadow-black/40 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
-          open ? 'border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'border-sky-500/50 bg-slate-900 text-sky-200 hover:bg-slate-800'
+        className={`flex items-center gap-2 rounded-full border px-4 py-2.5 text-[12.5px] font-semibold transition duration-200 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:scale-[.97] ${
+          open
+            ? 'border-slate-200 bg-white text-slate-700 shadow-md shadow-navy-900/10 hover:bg-slate-50'
+            : 'border-navy-700 bg-linear-to-br from-navy-800 via-navy-700 to-brand-600 text-white shadow-lg shadow-brand-600/35 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-brand-600/45'
         }`}
       >
         {open ? <X aria-hidden className="h-4 w-4" /> : <MessageSquareText aria-hidden className="h-4 w-4" />}
-        {open ? 'Close' : 'Ask CarbonClear'}
+        {open ? 'Close' : 'Ask Continuum'}
       </button>
     </div>
   );

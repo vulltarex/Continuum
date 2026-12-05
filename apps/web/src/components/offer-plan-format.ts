@@ -50,6 +50,12 @@ export function transportLabel(offer: Pick<OfferDto, 'priceIncludesTransport' | 
   return 'Transport included (unbundled freight not separately quoted)';
 }
 
+/** Turns any backend SCREAMING_CASE code into readable text ("OVER_BUDGET_AFTER_CBAM" → "Over budget after CBAM"). */
+export function humanizeCode(code: string): string {
+  const text = code.toLowerCase().replaceAll('_', ' ').replace(/\bcbam\b/g, 'CBAM').replace(/\beta\b/g, 'ETA');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export const CBAM_EVIDENCE_LABELS: Record<OfferDto['cbamEvidenceStatus'], { label: string; tone: 'good' | 'ok' | 'warn' }> = {
   EU_FREE_CIRCULATION: { label: 'EU free circulation — no additional buyer CBAM', tone: 'good' },
   VERIFIED_SIMULATED: { label: 'Verified installation evidence (simulated)', tone: 'ok' },
