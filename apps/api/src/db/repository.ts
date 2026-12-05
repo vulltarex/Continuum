@@ -172,6 +172,7 @@ interface ApprovalRow {
   decision: 'APPROVED' | 'REJECTED';
   operation_fingerprint: string;
   created_order_ids_json: string;
+  selected_candidate_id: string | null;
 }
 
 interface AuditRow {
@@ -427,7 +428,7 @@ export function executeHitlApprovalTransaction(
     // 1. Idempotency-key identity & operation fingerprint check
     const existingApproval = db
       .prepare(
-        `SELECT plan_id, revision, decision, operation_fingerprint, created_order_ids_json
+        `SELECT plan_id, revision, decision, operation_fingerprint, created_order_ids_json, selected_candidate_id
          FROM approvals
          WHERE idempotency_key = ?`,
       )
@@ -446,6 +447,9 @@ export function executeHitlApprovalTransaction(
         planId: existingApproval.plan_id,
         revision: existingApproval.revision,
         decision: existingApproval.decision,
+        ...(existingApproval.selected_candidate_id !== null
+          ? { selectedCandidateId: existingApproval.selected_candidate_id }
+          : {}),
       };
     }
 
