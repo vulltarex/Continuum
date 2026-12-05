@@ -40,6 +40,11 @@ export const RUN_ERROR_MESSAGES: Record<string, string> = {
   PLAN_REVISION_STALE: 'The plan changed since you opened it. Refresh to review the latest revision.',
   BUDGET_EXCEEDED: 'The plan is over the commercial budget and cannot be approved.',
   INTERRUPT_NOT_PENDING: 'There is no pending decision for this run anymore. Refreshing state.',
+  REPLACEMENT_QTY_EXCEEDED: 'PO-1042 is already fully covered by local POs approved in an earlier run, so nothing was ordered twice. Use Q&A controls → Reset Demo to start over.',
+  SOURCING_QTY_EXCEEDED: 'This request is already fully covered by approved local POs, so nothing was ordered twice. Start a new procurement request instead.',
+  DEADLINE_EXCEEDED: 'A supplier ETA is after the delivery deadline, so this plan cannot be approved.',
+  LOT_STEP_VIOLATION: 'A quantity does not respect the lot size, so this plan cannot be approved.',
+  PLAN_COST_MISMATCH: 'The plan cost no longer matches the confirmed supplier terms. Re-run to re-validate before approving.',
 };
 
 export interface RunError {
