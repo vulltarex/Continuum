@@ -7,6 +7,7 @@ export * from './llm-client.js';
 export * from './prompts.js';
 export * from './recovery-agent.js';
 export * from './negotiation-agent.js';
+export * from './contextual-assistant.js';
 
 /**
  * Creates the frozen 2-role AgentRuntimePort (RecoveryAgent + NegotiationAgent)
