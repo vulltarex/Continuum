@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* Inter 4.1 (bundled by #15) · SIL Open Font License, included in public/fonts/OFL.txt. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/InterVariable.woff2") format("woff2");
+}
+
 /*
  * Continuum premium design system (projector-first, 1280×720).
  * Deep navy chrome, electric-blue actions, emerald for money-committing actions, meaning-only status colours.
@@ -55,6 +64,7 @@
     background: var(--canvas);
     font-size: 13px;
     font-synthesis: none;
+    font-optical-sizing: auto;
     color-scheme: light;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
