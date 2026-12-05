@@ -10,9 +10,13 @@ import { ClientFactory, type Client } from '@a2a-js/sdk/client';
 import {
   buildOutboundConfirmPayload,
   buildOutboundCounterofferPayload,
+  buildOutboundEvidenceRequestPayload,
   buildOutboundRfqDiscoveryPayload,
+  ComplianceEvidenceResponsePayloadSchema,
   InboundDiscoveryResponseSchema,
   QuoteResponsePayloadSchema,
+  type ComplianceEvidenceRequest,
+  type ComplianceEvidenceRequestInput,
   type ConfirmOfferInput,
   type ConfirmOfferRequest,
   type CounterofferInput,
@@ -20,7 +24,9 @@ import {
   type DiscoveryOutcome,
   type GatewayConfirmCommand,
   type GatewayCounterofferCommand,
+  type GatewayEvidenceRequestCommand,
   type OfferDto,
+  type PeerComplianceEvidenceResponse,
   type PeerDiscoveryError,
   type PeerQuoteResponse,
   type PolicyGatewayPort,
@@ -193,6 +199,27 @@ export class PolicyGateway implements PolicyGatewayPort {
       peerId,
       messageType: wirePayload.type,
       summary: `Outbound ${wirePayload.type} on ${wirePayload.routeId} (${wirePayload.qtyT}t @ €${(wirePayload.expectedPriceCentsPerT / 100).toFixed(2)}/t)`,
+      redactedPayload: wirePayload as unknown as Record<string, unknown>,
+      internalRationale,
+      leakCheckPassed: true,
+    });
+    return wirePayload;
+  }
+
+  prepareOutboundEvidenceRequest(
+    runId: string,
+    peerId: SupplierId,
+    input: ComplianceEvidenceRequest,
+  ): ComplianceEvidenceRequestInput {
+    const { internalRationale } = input;
+    const wirePayload = buildOutboundEvidenceRequestPayload(input);
+    this.recordAudit(runId, {
+      id: `${runId}-${peerId}-${wirePayload.commandId}`,
+      timestamp: new Date().toISOString(),
+      direction: 'OUTBOUND',
+      peerId,
+      messageType: wirePayload.type,
+      summary: `Outbound ${wirePayload.type} for lot ${wirePayload.lotId} (${wirePayload.requestedEvidenceTypes.join(', ')})`,
       redactedPayload: wirePayload as unknown as Record<string, unknown>,
       internalRationale,
       leakCheckPassed: true,
@@ -419,6 +446,57 @@ export class PolicyGateway implements PolicyGatewayPort {
     return parsed;
   }
 
+  /**
+   * Sends a non-binding A2A v1.0 compliance.evidence_request to the peer owning cmd.offerId.
+   * Resolves supplierId, rfqId, offerRevision, lotId, and sourcePeerUrl exclusively from
+   * TrustedOfferRegistry; rejects unregistered offer IDs with POLICY_LEAK_BLOCKED.
+   */
+  async requestComplianceEvidence(
+    cmd: GatewayEvidenceRequestCommand,
+  ): Promise<PeerComplianceEvidenceResponse> {
+    const trustedOffer = this.offerRegistry.require(cmd.runId, cmd.offerId);
+    const commandId = `cmd-${randomUUID()}`;
+
+    const wirePayload = this.prepareOutboundEvidenceRequest(cmd.runId, trustedOffer.supplierId, {
+      type: 'compliance.evidence_request',
+      commandId,
+      rfqId: trustedOffer.rfqId,
+      offerId: trustedOffer.id,
+      offerRevision: trustedOffer.revision,
+      lotId: trustedOffer.lotId,
+      cnCode: cmd.cnCode,
+      requestedEvidenceTypes: cmd.requestedEvidenceTypes,
+      nonBinding: true,
+      internalRationale: cmd.internalRationale,
+    });
+
+    const rawResponse = await this.sendA2aJsonMessage(
+      trustedOffer.sourcePeerUrl,
+      trustedOffer.rfqId,
+      wirePayload as unknown as Record<string, unknown>,
+    );
+    const parsed = ComplianceEvidenceResponsePayloadSchema.parse(rawResponse);
+    this.assertInboundEvidenceIdentity(trustedOffer, parsed);
+
+    const nowIso = new Date().toISOString();
+    this.recordAudit(cmd.runId, {
+      id: `${cmd.runId}-${trustedOffer.supplierId}-in-${commandId}`,
+      timestamp: nowIso,
+      direction: 'INBOUND',
+      peerId: trustedOffer.supplierId,
+      messageType: parsed.type,
+      summary: `Inbound ${parsed.type} (${parsed.decision}, ${parsed.evidenceBundle.length} doc(s)) for lot ${parsed.lotId}`,
+      redactedPayload: parsed as unknown as Record<string, unknown>,
+      leakCheckPassed: true,
+    });
+
+    if (parsed.evidenceBundle.length > 0) {
+      this.offerRegistry.attachComplianceEvidence(cmd.runId, trustedOffer.id, parsed.evidenceBundle);
+    }
+
+    return parsed;
+  }
+
   getRedactedAuditTranscript(runId: string): RedactedA2aAuditEntry[] {
     return [...(this.auditByRun.get(runId) ?? [])];
   }
@@ -458,6 +536,22 @@ export class PolicyGateway implements PolicyGatewayPort {
     ) {
       throw new Error(
         `PEER_RESPONSE_MISMATCH: expected (${expected.supplierId}, ${expected.rfqId}, ${expected.id}, ${expected.routeId}), got (${response.supplierId}, ${response.rfqId}, ${response.offerId}, ${response.routeId})`,
+      );
+    }
+  }
+
+  private assertInboundEvidenceIdentity(
+    expected: OfferDto,
+    response: PeerComplianceEvidenceResponse,
+  ): void {
+    if (
+      response.supplierId !== expected.supplierId ||
+      response.rfqId !== expected.rfqId ||
+      response.offerId !== expected.id ||
+      response.lotId !== expected.lotId
+    ) {
+      throw new Error(
+        `PEER_EVIDENCE_MISMATCH: expected (${expected.supplierId}, ${expected.rfqId}, ${expected.id}, ${expected.lotId}), got (${response.supplierId}, ${response.rfqId}, ${response.offerId}, ${response.lotId})`,
       );
     }
   }

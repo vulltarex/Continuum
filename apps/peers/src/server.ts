@@ -17,6 +17,8 @@ import {
 import { agentCardHandler, jsonRpcHandler, UserBuilder } from '@a2a-js/sdk/server/express';
 import {
   OutboundA2aPayloadSchema,
+  ScenarioPeerFixtureSchema,
+  type DemoScenarioId,
   type SupplierId,
 } from '@carbonclear/shared';
 import {
@@ -25,7 +27,9 @@ import {
   evaluatePeerConfirmation,
   evaluatePeerCounteroffer,
   evaluatePeerDiscovery,
+  evaluatePeerEvidenceRequest,
   resetPeerRuntimeState,
+  type PeerEvidenceBehavior,
   type PeerFixtureConfig,
   type PeerRuntimeState,
 } from './policy-engine.js';
@@ -52,6 +56,12 @@ export interface RunningPeerServer {
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
+const ALLOWED_SCENARIO_IDS: ReadonlySet<DemoScenarioId> = new Set([
+  'v4_frozen',
+  'demo_recovery_compliance',
+  'demo_restricted_origin',
+]);
+
 /**
  * Loads ONLY this peer's isolated fixture file (fixtures/peers/peer_<ID>.json).
  * Never reads buyer fixtures or sibling peer fixtures.
@@ -62,6 +72,31 @@ export function loadIsolatedPeerFixture(peerId: SupplierId): PeerFixtureConfig {
   const parsed = JSON.parse(raw) as PeerFixtureConfig;
   if (parsed.supplierId !== peerId) {
     throw new Error(`Peer fixture mismatch: expected supplierId=${peerId}, got ${String(parsed.supplierId)}`);
+  }
+  return { ...parsed, scenarioId: 'v4_frozen' };
+}
+
+/**
+ * Loads ONLY this peer's isolated scenario fixture from a strictly allowlisted DemoScenarioId.
+ * Zero path traversal; never reads buyer fixtures, compliance catalog, or sibling peer files.
+ */
+export function loadIsolatedPeerScenarioFixture(
+  peerId: SupplierId,
+  scenarioId: DemoScenarioId,
+): PeerFixtureConfig {
+  if (!ALLOWED_SCENARIO_IDS.has(scenarioId)) {
+    throw new Error(`INVALID_SCENARIO: unsupported scenarioId "${String(scenarioId)}"`);
+  }
+  if (scenarioId === 'v4_frozen') {
+    return loadIsolatedPeerFixture(peerId);
+  }
+  const fixturePath = resolve(repoRoot, 'fixtures', 'scenarios', scenarioId, `peer_${peerId}.json`);
+  const raw = readFileSync(fixturePath, 'utf8');
+  const parsed = ScenarioPeerFixtureSchema.parse(JSON.parse(raw));
+  if (parsed.supplierId !== peerId || parsed.scenarioId !== scenarioId) {
+    throw new Error(
+      `Scenario fixture mismatch: expected (${peerId}, ${scenarioId}), got (${parsed.supplierId}, ${parsed.scenarioId})`,
+    );
   }
   return parsed;
 }
@@ -97,10 +132,15 @@ function buildPeerAgentCard(config: PeerFixtureConfig, baseUrl: string): AgentCa
     skills: [
       {
         id: `quote-${config.supplierId.toLowerCase()}`,
-        name: 'Steel Supply Quoting & Non-Binding Negotiation',
-        description: `Handles rfq.discovery, quote.counteroffer, and quote.confirm for CN ${config.cnCode}.`,
-        tags: ['procurement', 'steel', 'cbam', `cn-${config.cnCode}`],
-        examples: ['rfq.discovery', 'quote.counteroffer', 'quote.confirm'],
+        name: 'Steel Supply Quoting, Compliance Evidence & Non-Binding Negotiation',
+        description: `Handles rfq.discovery, quote.counteroffer, quote.confirm, and compliance.evidence_request for CN ${config.cnCode}.`,
+        tags: ['procurement', 'steel', 'cbam', 'compliance', `cn-${config.cnCode}`],
+        examples: [
+          'rfq.discovery',
+          'quote.counteroffer',
+          'quote.confirm',
+          'compliance.evidence_request',
+        ],
         inputModes: ['application/json'],
         outputModes: ['application/json'],
         securityRequirements: [],
@@ -143,6 +183,9 @@ function createPeerExecutor(state: PeerRuntimeState, nowFn: () => Date): AgentEx
           break;
         case 'quote.confirm':
           responsePayload = evaluatePeerConfirmation(state, parsed, now);
+          break;
+        case 'compliance.evidence_request':
+          responsePayload = evaluatePeerEvidenceRequest(state, parsed, now);
           break;
       }
 
@@ -230,10 +273,12 @@ export async function startPeerServer(
   app.get('/health', (_req, res) => {
     res.json({
       status: 'ok',
-      peerId: config.supplierId,
-      supplierName: config.supplierName,
-      cnCode: config.cnCode,
+      peerId: state.config.supplierId,
+      supplierName: state.config.supplierName,
+      cnCode: state.config.cnCode,
       activeLotMaxT: state.activeLotMaxT,
+      activeScenarioId: state.activeScenarioId,
+      evidenceBehavior: state.evidenceBehavior,
       protocol: 'A2A v1.0',
     });
   });
@@ -258,12 +303,27 @@ export async function startPeerServer(
   // Localhost Q&A harness endpoints (never expose privatePolicy).
   app.post('/dev/override', express.json(), (req, res) => {
     try {
-      const body = (req.body ?? {}) as { lotMaxT?: number };
-      const updated = applyPeerOverride(state, body);
+      const body = (req.body ?? {}) as {
+        lotMaxT?: number;
+        scenarioId?: DemoScenarioId;
+        evidenceBehavior?: PeerEvidenceBehavior;
+      };
+      const scenarioConfig =
+        body.scenarioId !== undefined
+          ? loadIsolatedPeerScenarioFixture(peerId, body.scenarioId)
+          : undefined;
+      const updated = applyPeerOverride(state, {
+        ...(body.lotMaxT !== undefined ? { lotMaxT: body.lotMaxT } : {}),
+        ...(body.scenarioId !== undefined ? { scenarioId: body.scenarioId } : {}),
+        ...(scenarioConfig !== undefined ? { scenarioConfig } : {}),
+        ...(body.evidenceBehavior !== undefined ? { evidenceBehavior: body.evidenceBehavior } : {}),
+      });
       res.json({
         ok: true,
-        peerId: config.supplierId,
+        peerId: state.config.supplierId,
         activeLotMaxT: updated.activeLotMaxT,
+        activeScenarioId: updated.activeScenarioId,
+        evidenceBehavior: updated.evidenceBehavior,
       });
     } catch (err) {
       res.status(400).json({
@@ -277,8 +337,10 @@ export async function startPeerServer(
     const restored = resetPeerRuntimeState(state);
     res.json({
       ok: true,
-      peerId: config.supplierId,
+      peerId: state.config.supplierId,
       activeLotMaxT: restored.activeLotMaxT,
+      activeScenarioId: restored.activeScenarioId,
+      evidenceBehavior: restored.evidenceBehavior,
     });
   });
 
