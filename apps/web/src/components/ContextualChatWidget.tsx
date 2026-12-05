@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowUp, FileText, Info, Lock, MessageSquareText, Package, Route, Sparkles, X } from 'lucide-react';
 import type { AssistantAskResponse, AssistantCitation } from '@carbonclear/shared';
 import type { DrawerTarget } from './OfferPlanDetailDrawer.js';
@@ -66,6 +66,113 @@ function CitationIcon({ kind }: { kind: AssistantCitation['kind'] }) {
   if (kind === 'offer') return <Package aria-hidden className={cls} />;
   if (kind === 'plan') return <Route aria-hidden className={cls} />;
   return <FileText aria-hidden className={cls} />;
+}
+
+/** Renders inline **bold** and `code` spans safely as React nodes (never raw HTML). */
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = tokenRe.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(<Fragment key={key++}>{text.slice(lastIndex, match.index)}</Fragment>);
+    }
+    const token = match[0];
+    if (token.startsWith('**') && token.endsWith('**')) {
+      nodes.push(
+        <strong key={key++} className="font-semibold text-stone-950">
+          {token.slice(2, -2)}
+        </strong>,
+      );
+    } else if (token.startsWith('`') && token.endsWith('`')) {
+      nodes.push(
+        <code key={key++} className="rounded bg-stone-200/80 px-1 py-0.5 font-mono text-[11px] text-stone-800">
+          {token.slice(1, -1)}
+        </code>,
+      );
+    }
+    lastIndex = match.index + token.length;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(<Fragment key={key++}>{text.slice(lastIndex)}</Fragment>);
+  }
+  return nodes;
+}
+
+/** Safe, dependency-free Markdown block renderer for assistant replies (paragraphs + bullet/numbered lists). */
+function AssistantMessageBody({ content }: { content: string }) {
+  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  const blocks: Array<
+    { kind: 'p'; lines: string[] } | { kind: 'ul'; items: string[] } | { kind: 'ol'; items: string[] }
+  > = [];
+  let paragraphBreak = true;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      paragraphBreak = true;
+      continue;
+    }
+    const ulMatch = /^[-*•]\s+(.+)$/.exec(line);
+    if (ulMatch) {
+      const prev = blocks[blocks.length - 1];
+      if (prev && prev.kind === 'ul') prev.items.push(ulMatch[1]!);
+      else blocks.push({ kind: 'ul', items: [ulMatch[1]!] });
+      paragraphBreak = true;
+      continue;
+    }
+    const olMatch = /^\d+[.)]\s+(.+)$/.exec(line);
+    if (olMatch) {
+      const prev = blocks[blocks.length - 1];
+      if (prev && prev.kind === 'ol') prev.items.push(olMatch[1]!);
+      else blocks.push({ kind: 'ol', items: [olMatch[1]!] });
+      paragraphBreak = true;
+      continue;
+    }
+    const prev = blocks[blocks.length - 1];
+    if (!paragraphBreak && prev && prev.kind === 'p') prev.lines.push(line);
+    else blocks.push({ kind: 'p', lines: [line] });
+    paragraphBreak = false;
+  }
+
+  return (
+    <div className="space-y-1.5 rounded-2xl rounded-bl-sm bg-stone-100 px-3 py-2 text-xs leading-relaxed text-stone-900">
+      {blocks.map((block, idx) => {
+        if (block.kind === 'ul') {
+          return (
+            <ul key={idx} className="list-disc space-y-1 pl-4">
+              {block.items.map((item, j) => (
+                <li key={j}>{renderInlineMarkdown(item)}</li>
+              ))}
+            </ul>
+          );
+        }
+        if (block.kind === 'ol') {
+          return (
+            <ol key={idx} className="list-decimal space-y-1 pl-4">
+              {block.items.map((item, j) => (
+                <li key={j}>{renderInlineMarkdown(item)}</li>
+              ))}
+            </ol>
+          );
+        }
+        return (
+          <p key={idx}>
+            {block.lines.map((line, j) => (
+              <Fragment key={j}>
+                {j > 0 && <br />}
+                {renderInlineMarkdown(line)}
+              </Fragment>
+            ))}
+          </p>
+        );
+      })}
+    </div>
+  );
 }
 
 export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedPlanKey = null, onCitation, variant = 'floating' }: ContextualChatWidgetProps) {
@@ -253,7 +360,7 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
                 </div>
               ) : (
                 <div key={t.id} className="max-w-[92%]">
-                  <p className="whitespace-pre-line rounded-2xl rounded-bl-sm bg-stone-100 px-3 py-2 text-xs leading-relaxed text-stone-900">{t.content}</p>
+                  <AssistantMessageBody content={t.content} />
                   {t.citations && t.citations.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-1" aria-label="Sources">
                       {t.citations.map((c) => {

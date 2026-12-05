@@ -189,11 +189,14 @@ export function registerApiRoutes(app: Express, deps: ApiRouteDeps): void {
     });
   });
 
+  const withActiveLlmMode = <T extends { runId: string | null; llmMode: 'LIVE' | 'REPLAY' }>(snapshot: T): T =>
+    snapshot.runId === null ? { ...snapshot, llmMode: deps.llmMode } : snapshot;
+
   app.get('/api/state', (req: Request, res: Response) => {
     const q = ThreadQuerySchema.safeParse(req.query);
     if (!q.success) return sendValidationError(res, q.error.issues);
     try {
-      res.json(deps.repository.buildUiStateSnapshot(q.data.threadId));
+      res.json(withActiveLlmMode(deps.repository.buildUiStateSnapshot(q.data.threadId)));
     } catch (err) {
       sendDomainError(res, err);
     }
@@ -466,7 +469,7 @@ export function registerApiRoutes(app: Express, deps: ApiRouteDeps): void {
     const body = AssistantAskSchema.safeParse(req.body);
     if (!body.success) return sendValidationError(res, body.error.issues);
     try {
-      const state = deps.repository.buildUiStateSnapshot(body.data.threadId);
+      const state = withActiveLlmMode(deps.repository.buildUiStateSnapshot(body.data.threadId));
       const answer = await deps.assistant.ask({ request: body.data, state });
       // The assistant is strictly read-only whatever the implementation claims.
       res.json({ ...answer, readOnly: true });

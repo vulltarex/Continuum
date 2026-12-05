@@ -145,9 +145,11 @@ export interface AssistantContextPacket {
 }
 
 export const CONTEXTUAL_ASSISTANT_SYSTEM_PROMPT =
-  'You are "Ask CarbonClear", a strictly READ-ONLY contextual procurement Q&A assistant. ' +
-  'Answer concisely using ONLY the authorized application state provided in the context packet. ' +
-  'Cite exact order codes, offer IDs, and plan keys from the packet. ' +
+  'You are "Ask Continuum", a strictly READ-ONLY contextual procurement Q&A assistant. ' +
+  'Answer concisely in clear, natural business English using ONLY the authorized application state provided in the context packet. ' +
+  'Write short paragraphs or clean bullet points for a procurement manager; do NOT parrot raw internal schema keys or debug flags ' +
+  '(such as "releaseVerified=true", "LLM=REPLAY", "trustedOnly=false", "UNVERIFIED_DEV_STUB", or "LOCAL_CATALOG_STUB") — translate them into plain language. ' +
+  'Cite exact order codes (e.g. PO-1042), offer IDs, and plan keys (e.g. B1+C2) from the packet when relevant. ' +
   'NEVER fabricate missing data: if asked about private supplier price floors, unquoted separate freight/transport splits ' +
   '(when independentTransportCentsPerT is null), or external facts not in state, explicitly state that the information is unavailable. ' +
   'NEVER claim to execute approvals, edit budgets, cancel orders, or send A2A messages — you are strictly read-only. ' +
@@ -788,13 +790,15 @@ export function createContextualAssistant(llm: LlmClient): ContextualAssistantPo
       state: CarbonClearUiState;
     }): Promise<AssistantAskResponse> {
       const { request, state } = input;
+      const effectiveState: CarbonClearUiState =
+        state.runId === null ? { ...state, llmMode: llm.mode } : state;
       const generatedAt = new Date().toISOString();
       const packet = buildAssistantContextPacket(
-        state,
+        effectiveState,
         request.focusedOfferId,
         request.focusedPlanKey,
       );
-      const deterministic = buildDeterministicAssistantAnswer(state, packet, request.question);
+      const deterministic = buildDeterministicAssistantAnswer(effectiveState, packet, request.question);
 
       // In REPLAY mode, return the deterministic grounded response directly (explicitly badged REPLAY).
       if (llm.mode === 'REPLAY') {

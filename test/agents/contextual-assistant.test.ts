@@ -484,4 +484,41 @@ describe('Read-Only Contextual AI Assistant Backend (Gemini 4 Neon Ultra)', () =
     expect(refuseRes.readOnly).toBe(true);
     expect(refuseRes.answer).toMatch(/strictly read-only/i);
   });
+
+  it('syncs pre-run context llmMode to LIVE so Ask Continuum never contradicts its LIVE badge', async () => {
+    const preRunState: CarbonClearUiState = {
+      ...makeSampleUiState(),
+      runId: null,
+      planId: null,
+      workflowState: 'DETECTED',
+      llmMode: 'REPLAY',
+      winningPlan: null,
+      evaluatedPlans: [],
+      offers: [],
+      pendingInterrupt: null,
+    };
+
+    let capturedUserPrompt = '';
+    let capturedSystemPrompt = '';
+    const liveLlm: LlmClient = {
+      mode: 'LIVE',
+      invokeWithTools: vi.fn(),
+      async generateText(input) {
+        capturedSystemPrompt = input.systemPrompt;
+        capturedUserPrompt = input.userPrompt;
+        return { text: 'PO-1042 is currently awaiting recovery kickoff.', mode: 'LIVE' };
+      },
+    };
+
+    const assistant = createContextualAssistant(liveLlm);
+    const res = await assistant.ask({
+      request: { threadId: 'thread-fresh', question: 'What is happening right now?' },
+      state: preRunState,
+    });
+
+    expect(res.mode).toBe('LIVE');
+    expect(capturedSystemPrompt).toContain('Ask Continuum');
+    expect(capturedUserPrompt).toContain('LLM=LIVE');
+    expect(capturedUserPrompt).not.toContain('LLM=REPLAY');
+  });
 });
