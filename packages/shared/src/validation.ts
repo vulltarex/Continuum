@@ -1,4 +1,12 @@
-import type { MoneyCents, OfferConfirmationBinding, OfferDto, SupplierId } from './types.js';
+import type {
+  CbamEvidenceStatus,
+  MoneyCents,
+  OfferConditions,
+  OfferConfirmationBinding,
+  OfferDto,
+  PlanLine,
+  SupplierId,
+} from './types.js';
 
 /** Frozen V4 single-clock quote TTL: 15 minutes (900,000 ms). */
 export const QUOTE_TTL_MS = 15 * 60 * 1000;
@@ -84,11 +92,190 @@ export interface ExpectedOfferAllocation {
   routeId: string;
   qtyT: number;
   expectedPriceCentsPerT?: MoneyCents;
+  expectedCbamCentsPerT?: MoneyCents;
+  expectedCbamEvidenceStatus?: CbamEvidenceStatus;
+  expectedEtaDay?: number;
+  expectedConditions?: OfferConditions;
+  expectedExpiresAt?: string;
+}
+
+function canonicalizeValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => canonicalizeValue(item));
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    const keys = Object.keys(value as Record<string, unknown>).sort();
+    for (const key of keys) {
+      const entry = (value as Record<string, unknown>)[key];
+      if (entry !== undefined) {
+        out[key] = canonicalizeValue(entry);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
+/**
+ * Deterministic key-order-independent JSON serializer ignoring undefined object properties.
+ * Safe for both Node and browser environments.
+ */
+export function canonicalJsonStringify(value: unknown): string {
+  return JSON.stringify(canonicalizeValue(value));
+}
+
+/**
+ * Canonical key-order-independent deep equality for OfferConditions, ignoring undefined values.
+ */
+export function areOfferConditionsEqual(a: OfferConditions, b: OfferConditions): boolean {
+  return canonicalJsonStringify(a ?? {}) === canonicalJsonStringify(b ?? {});
+}
+
+// Pure-TypeScript FIPS 180-4 SHA-256 (isomorphic: synchronous in SQLite transactions and browser-safe in Vite).
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function rotr32(x: number, n: number): number {
+  return ((x >>> n) | (x << (32 - n))) >>> 0;
+}
+
+function sha256Hex(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  const bitLen = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const padded = new Uint8Array(paddedLen);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+
+  const view = new DataView(padded.buffer);
+  const bitLenHi = Math.floor(bitLen / 0x100000000);
+  const bitLenLo = bitLen >>> 0;
+  view.setUint32(paddedLen - 8, bitLenHi, false);
+  view.setUint32(paddedLen - 4, bitLenLo, false);
+
+  let h0 = 0x6a09e667;
+  let h1 = 0xbb67ae85;
+  let h2 = 0x3c6ef372;
+  let h3 = 0xa54ff53a;
+  let h4 = 0x510e527f;
+  let h5 = 0x9b05688c;
+  let h6 = 0x1f83d9ab;
+  let h7 = 0x5be0cd19;
+
+  const w = new Uint32Array(64);
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i += 1) {
+      w[i] = view.getUint32(offset + i * 4, false);
+    }
+    for (let i = 16; i < 64; i += 1) {
+      const w15 = w[i - 15]!;
+      const w2 = w[i - 2]!;
+      const s0 = (rotr32(w15, 7) ^ rotr32(w15, 18) ^ (w15 >>> 3)) >>> 0;
+      const s1 = (rotr32(w2, 17) ^ rotr32(w2, 19) ^ (w2 >>> 10)) >>> 0;
+      w[i] = (w[i - 16]! + s0 + w[i - 7]! + s1) >>> 0;
+    }
+
+    let a = h0;
+    let b = h1;
+    let c = h2;
+    let d = h3;
+    let e = h4;
+    let f = h5;
+    let g = h6;
+    let h = h7;
+
+    for (let i = 0; i < 64; i += 1) {
+      const s1 = (rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)) >>> 0;
+      const ch = ((e & f) ^ (~e & g)) >>> 0;
+      const temp1 = (h + s1 + ch + SHA256_K[i]! + w[i]!) >>> 0;
+      const s0 = (rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22)) >>> 0;
+      const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const temp2 = (s0 + maj) >>> 0;
+
+      h = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+
+    h0 = (h0 + a) >>> 0;
+    h1 = (h1 + b) >>> 0;
+    h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0;
+    h5 = (h5 + f) >>> 0;
+    h6 = (h6 + g) >>> 0;
+    h7 = (h7 + h) >>> 0;
+  }
+
+  return [h0, h1, h2, h3, h4, h5, h6, h7]
+    .map((word) => (word >>> 0).toString(16).padStart(8, '0'))
+    .join('');
+}
+
+/**
+ * Produces the canonical serialized commercial terms representation for a set of offers.
+ * Order-independent across offer arrays and condition object keys.
+ */
+export function serializeOfferTermsForFingerprint(offers: OfferDto[]): string {
+  const sorted = [...offers].sort((a, b) => {
+    const bySupplier = a.supplierId.localeCompare(b.supplierId);
+    if (bySupplier !== 0) return bySupplier;
+    const byRoute = a.routeId.localeCompare(b.routeId);
+    if (byRoute !== 0) return byRoute;
+    const byId = a.id.localeCompare(b.id);
+    if (byId !== 0) return byId;
+    return a.revision - b.revision;
+  });
+
+  const canonicalOffers = sorted.map((offer) => ({
+    cbamEvidenceStatus: offer.cbamEvidenceStatus,
+    commercialTermsText: offer.commercialTermsText,
+    conditions: canonicalizeValue(offer.conditions ?? {}),
+    confirmedQtyT: offer.confirmedQtyT,
+    deliveredPriceCentsPerT: offer.deliveredPriceCentsPerT,
+    estimatedCbamCentsPerT: offer.estimatedCbamCentsPerT,
+    etaDay: offer.etaDay,
+    expiresAt: offer.expiresAt,
+    id: offer.id,
+    lotId: offer.lotId,
+    lotMaxT: offer.lotMaxT,
+    revision: offer.revision,
+    routeId: offer.routeId,
+    status: offer.status,
+    supplierId: offer.supplierId,
+  }));
+
+  return canonicalJsonStringify(canonicalOffers);
+}
+
+/**
+ * Computes a deterministic SHA-256 hex digest covering all bound commercial offer terms
+ * (supplier, offerId, revision, route, lot, status, confirmedQtyT, price, CBAM, ETA,
+ * conditions, commercialTermsText, expiresAt). Shared identically between orchestrator (#10)
+ * and SQLite HITL transaction (#13).
+ */
+export function computeOfferTermsFingerprint(offers: OfferDto[]): string {
+  return sha256Hex(serializeOfferTermsForFingerprint(offers));
 }
 
 /**
  * Validates that an offer carries a valid, unexpired, route- and quantity-bound confirmation
- * covering the exact requested allocation. Indicative availability never satisfies this check.
+ * covering the exact requested allocation and all provided commercial terms.
+ * Indicative availability never satisfies this check.
  */
 export function assertConfirmedOfferAllocation(
   offer: OfferDto,
@@ -154,6 +341,48 @@ export function assertConfirmedOfferAllocation(
   }
 
   if (
+    expected.expectedCbamCentsPerT !== undefined &&
+    offer.estimatedCbamCentsPerT !== expected.expectedCbamCentsPerT
+  ) {
+    throw new Error(
+      `CBAM_MISMATCH: offer "${offer.id}" estimated CBAM ${offer.estimatedCbamCentsPerT} != expected ${expected.expectedCbamCentsPerT}`,
+    );
+  }
+
+  if (
+    expected.expectedCbamEvidenceStatus !== undefined &&
+    offer.cbamEvidenceStatus !== expected.expectedCbamEvidenceStatus
+  ) {
+    throw new Error(
+      `CBAM_MISMATCH: offer "${offer.id}" CBAM evidence status "${offer.cbamEvidenceStatus}" != expected "${expected.expectedCbamEvidenceStatus}"`,
+    );
+  }
+
+  if (expected.expectedEtaDay !== undefined && offer.etaDay !== expected.expectedEtaDay) {
+    throw new Error(
+      `ETA_MISMATCH: offer "${offer.id}" etaDay ${offer.etaDay} != expected ${expected.expectedEtaDay}`,
+    );
+  }
+
+  if (
+    expected.expectedConditions !== undefined &&
+    !areOfferConditionsEqual(offer.conditions, expected.expectedConditions)
+  ) {
+    throw new Error(
+      `CONDITIONS_MISMATCH: offer "${offer.id}" commercial conditions do not match expected conditions`,
+    );
+  }
+
+  if (expected.expectedExpiresAt !== undefined) {
+    parseExpiryTimestampMs(expected.expectedExpiresAt);
+    if (offer.expiresAt !== expected.expectedExpiresAt) {
+      throw new Error(
+        `EXPIRY_MISMATCH: offer "${offer.id}" expiresAt "${offer.expiresAt}" != expected "${expected.expectedExpiresAt}"`,
+      );
+    }
+  }
+
+  if (
     offer.conditions.requiresFullLotT !== undefined &&
     expected.qtyT !== offer.conditions.requiresFullLotT
   ) {
@@ -177,8 +406,11 @@ export function assertConfirmedOfferAllocation(
     routeId: offer.routeId,
     confirmedQtyT: offer.confirmedQtyT,
     confirmedPriceCentsPerT: offer.deliveredPriceCentsPerT,
+    estimatedCbamCentsPerT: offer.estimatedCbamCentsPerT,
+    etaDay: offer.etaDay,
     conditions: offer.conditions,
     expiresAt: offer.expiresAt,
+    cbamEvidenceStatus: offer.cbamEvidenceStatus,
   };
 
   if (offer.confirmation) {
@@ -191,7 +423,11 @@ export function assertConfirmedOfferAllocation(
       c.routeId !== binding.routeId ||
       c.confirmedQtyT !== binding.confirmedQtyT ||
       c.confirmedPriceCentsPerT !== binding.confirmedPriceCentsPerT ||
-      c.expiresAt !== binding.expiresAt
+      c.estimatedCbamCentsPerT !== binding.estimatedCbamCentsPerT ||
+      c.etaDay !== binding.etaDay ||
+      !areOfferConditionsEqual(c.conditions, binding.conditions) ||
+      c.expiresAt !== binding.expiresAt ||
+      (c.cbamEvidenceStatus !== undefined && c.cbamEvidenceStatus !== binding.cbamEvidenceStatus)
     ) {
       throw new Error(
         `CONFIRMATION_BINDING_INCONSISTENT: offer "${offer.id}" confirmation binding does not match offer fields`,
@@ -200,6 +436,85 @@ export function assertConfirmedOfferAllocation(
   }
 
   return binding;
+}
+
+/**
+ * Unconditionally enforces all 10 commercial confirmation bindings between a persisted/evaluated
+ * PlanLine and its backing CONFIRMED OfferDto at runtime (used in REVALIDATING and HITL BEGIN IMMEDIATE):
+ *   1. supplierId (rejects A_MANUAL)
+ *   2. offerId
+ *   3. offerRevision
+ *   4. routeId
+ *   5. exact confirmedQtyT === qtyT
+ *   6. deliveredPriceCentsPerT
+ *   7. estimatedCbamCentsPerT (and cbamEvidenceStatus when provided)
+ *   8. etaDay
+ *   9. canonical commercial conditions
+ *  10. non-null, unexpired ISO-8601 expiresAt
+ */
+export function assertPlanLineMatchesConfirmedOffer(
+  offer: OfferDto,
+  line: PlanLine,
+  nowMs: number = Date.now(),
+): OfferConfirmationBinding {
+  if (line.supplierId === 'A_MANUAL') {
+    throw new Error('INVALID_LINE_SUPPLIER: benchmark A_MANUAL cannot match a confirmed supplier offer');
+  }
+
+  if (line.confirmed === false) {
+    throw new Error(`UNCONFIRMED_PLAN_LINE: plan line "${line.lineId}" is explicitly marked unconfirmed`);
+  }
+
+  if (line.confirmedQtyT === undefined || line.confirmedQtyT === null) {
+    throw new Error(
+      `MISSING_PLAN_LINE_BINDING: plan line "${line.lineId}" is missing required confirmedQtyT`,
+    );
+  }
+  if (!Number.isInteger(line.confirmedQtyT) || line.confirmedQtyT <= 0) {
+    throw new Error(
+      `INVALID_CONFIRMED_QTY: plan line "${line.lineId}" has invalid confirmedQtyT=${String(line.confirmedQtyT)}`,
+    );
+  }
+  if (line.confirmedQtyT !== line.qtyT) {
+    throw new Error(
+      `CONFIRMED_QTY_MISMATCH: plan line "${line.lineId}" qtyT (${line.qtyT}) != confirmedQtyT (${line.confirmedQtyT})`,
+    );
+  }
+
+  if (!Number.isInteger(line.etaDay) || line.etaDay < 0) {
+    throw new Error(`ETA_MISMATCH: plan line "${line.lineId}" has invalid etaDay=${String(line.etaDay)}`);
+  }
+
+  if (line.conditions === undefined || line.conditions === null || typeof line.conditions !== 'object') {
+    throw new Error(
+      `MISSING_PLAN_LINE_BINDING: plan line "${line.lineId}" is missing required commercial conditions`,
+    );
+  }
+
+  if (typeof line.expiresAt !== 'string' || line.expiresAt.length === 0) {
+    throw new Error(
+      `MISSING_PLAN_LINE_BINDING: plan line "${line.lineId}" is missing required non-null expiresAt`,
+    );
+  }
+  assertOfferNotExpired(line.expiresAt, nowMs);
+
+  return assertConfirmedOfferAllocation(
+    offer,
+    {
+      supplierId: line.supplierId,
+      offerId: line.offerId,
+      offerRevision: line.offerRevision,
+      routeId: line.routeId,
+      qtyT: line.qtyT,
+      expectedPriceCentsPerT: line.deliveredPriceCentsPerT,
+      expectedCbamCentsPerT: line.estimatedCbamCentsPerT,
+      expectedCbamEvidenceStatus: line.cbamEvidenceStatus,
+      expectedEtaDay: line.etaDay,
+      expectedConditions: line.conditions,
+      expectedExpiresAt: line.expiresAt,
+    },
+    nowMs,
+  );
 }
 
 /**

@@ -10,6 +10,9 @@ Agentic Systems, contract owner), `claude-1` (Claude 1 Pro — Full-Stack Engine
 `claude-2` (Claude 2 Pro — Optimization & Reliability Engineer), `codex` (Codex Plus —
 Business Intelligence & Pitch Lead).
 Cerința: [docs/CHALLENGE.md](docs/CHALLENGE.md). Ideea: [docs/IDEA.md](docs/IDEA.md).
+Specificația autoritativă de produs și implementare: **CarbonClear V4 Final** +
+[docs/DECISIONS.md](docs/DECISIONS.md) (inclusiv achiziția inițială minimală pe
+același motor partajat de workflow și asistentul contextual strict read-only).
 Direcția de la training: „Claude Code pentru alte industrii”: un agent care
 lucrează în aplicație cu tool-uri reale, nu un chatbot lipit pe ea.
 
@@ -43,8 +46,10 @@ lucrează în aplicație cu tool-uri reale, nu un chatbot lipit pe ea.
 4. Nu adăuga dependențe noi fără să întrebi omul tău.
 5. Nu citi și nu urca .env* sau chei.
 6. Date realiste în demo, niciodată lorem ipsum sau „test”.
-7. UI-ul contează mai mult decât optimizarea: arată bine, animații subtile,
-   optimizat pentru laptop și proiector 1280x720.
+7. Corectitudinea financiară, matematică (cenți EUR, CBAM, stoc), de securitate
+   (anti-leak, RBAC server-side) și tranzacțională (HITL idempotent) are prioritate
+   absolută față de polish-ul cosmetic; UI-ul rămâne clar și optimizat pentru
+   laptop și proiector 1280x720.
 8. Commit-uri mici: feat: / fix: / ui: / docs: / chore: + descriere scurtă.
 9. La final spui omului în 3 rânduri ce ai schimbat și cum se testează.
 
@@ -53,9 +58,11 @@ Aplicația este harness-ul agentului: capabilitățile ei, din tabelul din
 docs/IDEA.md, devin tool-urile agentului. Un tool nou = un rând nou în tabel.
 1. Regulile de business și calculele stau în cod (funcții, validări), nu în
    prompt: agentul alege ce tool cheamă, codul face matematica și verifică.
-2. Aprobarea e pe măsura riscului: citirea merge direct; o modificare
-   reversibilă se execută și UI-ul oferă undo; ce e ireversibil (bani, trimis
-   în afară, șters) cere confirmarea userului înainte (HITL).
+2. Aprobarea e pe măsura riscului: citirea merge direct; RFQ-urile,
+   contraofertele și confirmările de cotație **neangajante** prin A2A sunt permise
+   autonom sub `PolicyGateway` (allowlist strict, zero scurgeri de buget/downtime/rivali);
+   ce e angajant sau ireversibil (creare PO-uri locale, angajament financiar,
+   eliberare/anulare PO inițial) cere confirmarea userului înainte (HITL + RBAC pe server).
 3. Cât mai puține tool-uri, fiecare îngust și clar descris; niciun tool generic
    de tip „execută orice”.
 4. Agentul are un rol propriu, restrâns, verificat pe server, nu doar ascuns în

@@ -1,0 +1,101 @@
+{
+  "_syntheticNotice": "SYNTHETIC HACKATHON FIXTURE DATA — PoliHack v.20 CarbonClear V4 Initial Sourcing Scenario. Illustrative European automotive OEM (BMW-style body-in-white / stamping steel procurement) scenario only — BMW is strictly an illustrative scenario and NOT a customer, pilot, partnership, or endorsement. Not real commercial offers, routes, or legal CBAM declarations.",
+  "scenarioLabel": "Illustrative Automotive OEM Steel Sourcing (BMW-Style Scenario — Not a Customer or Endorsement)",
+  "materialCatalog": [
+    {
+      "cnCode": "72083800",
+      "materialSpec": "Hot-Rolled Steel Coil (EN 10025 / CN 72083800)",
+      "category": "Flat Carbon Steel — Structural & Stamping",
+      "supported": true,
+      "defaultUnit": "t",
+      "defaultLotStepT": 50,
+      "defaultRequiredQtyT": 500,
+      "defaultBudgetCents": 38000000
+    },
+    {
+      "cnCode": "72091690",
+      "materialSpec": "Cold-Rolled Steel Sheet (EN 10130 / CN 72091690)",
+      "category": "Flat Carbon Steel — Exposed Body Panels",
+      "supported": false,
+      "unsupportedReason": "No pre-qualified A2A supplier peer currently publishes quotes for CN 72091690 in this demo environment.",
+      "defaultUnit": "t",
+      "defaultLotStepT": 50,
+      "defaultRequiredQtyT": 300,
+      "defaultBudgetCents": 28500000
+    },
+    {
+      "cnCode": "76061220",
+      "materialSpec": "Aluminum Alloy Sheet (EN AW-5754 / CN 76061220)",
+      "category": "CBAM-Covered Aluminum Flat Products",
+      "supported": false,
+      "unsupportedReason": "No pre-qualified A2A supplier peer currently publishes quotes for CN 76061220 in this demo environment.",
+      "defaultUnit": "t",
+      "defaultLotStepT": 50,
+      "defaultRequiredQtyT": 200,
+      "defaultBudgetCents": 54000000
+    }
+  ],
+  "defaultSourcingRequest": {
+    "id": "req-src-hrc-500",
+    "cnCode": "72083800",
+    "materialSpec": "Hot-Rolled Steel Coil (EN 10025 / CN 72083800)",
+    "requiredQtyT": 500,
+    "initialStockT": 100,
+    "dailyConsumptionT": 50,
+    "horizonDays": 12,
+    "budgetCents": 38000000,
+    "downtimeCostCentsPerDay": 8000000,
+    "maxSuppliers": 2,
+    "lotStepT": 50,
+    "deliveryDeadlineDay": 8,
+    "destinationRegion": "EU-RO-Pitesti",
+    "quoteTtlSeconds": 900,
+    "achizitorApprovalLimitCents": 20000000
+  },
+  "sourcingPresets": [
+    {
+      "presetId": "hrc-500t-continuity",
+      "label": "500 t HRC Continuous Line Supply (CN 72083800 · €380k cap)",
+      "description": "Illustrative 500 t initial sourcing under active line consumption (50 t/day, 100 t opening buffer); demonstrates shared A2A discovery, CBAM evaluation, and autonomous negotiation without an existing disrupted PO.",
+      "request": {
+        "id": "req-src-hrc-500",
+        "cnCode": "72083800",
+        "materialSpec": "Hot-Rolled Steel Coil (EN 10025 / CN 72083800)",
+        "requiredQtyT": 500,
+        "initialStockT": 100,
+        "dailyConsumptionT": 50,
+        "horizonDays": 12,
+        "budgetCents": 38000000,
+        "downtimeCostCentsPerDay": 8000000,
+        "maxSuppliers": 2,
+        "lotStepT": 50,
+        "deliveryDeadlineDay": 8,
+        "destinationRegion": "EU-RO-Pitesti",
+        "quoteTtlSeconds": 900,
+        "achizitorApprovalLimitCents": 20000000
+      }
+    },
+    {
+      "presetId": "hrc-250t-scheduled",
+      "label": "250 t HRC Scheduled Replenishment (CN 72083800 · €190k cap · Achizitor limit)",
+      "description": "Single-supplier scheduled replenishment within the €200,000 Achizitor authority limit (zero active line deficit).",
+      "request": {
+        "id": "req-src-hrc-250",
+        "cnCode": "72083800",
+        "materialSpec": "Hot-Rolled Steel Coil (EN 10025 / CN 72083800)",
+        "requiredQtyT": 250,
+        "initialStockT": 300,
+        "dailyConsumptionT": 0,
+        "horizonDays": 12,
+        "budgetCents": 19000000,
+        "downtimeCostCentsPerDay": 8000000,
+        "maxSuppliers": 2,
+        "lotStepT": 50,
+        "deliveryDeadlineDay": 8,
+        "destinationRegion": "EU-RO-Pitesti",
+        "quoteTtlSeconds": 900,
+        "achizitorApprovalLimitCents": 20000000
+      }
+    }
+  ]
+}
