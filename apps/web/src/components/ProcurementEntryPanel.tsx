@@ -51,7 +51,7 @@ export function WorkspaceViewSwitcher({ view, onChange, disabled }: { view: Work
     { value: 'recovery', label: 'PO #1042 recovery' },
   ];
   return (
-    <div role="group" aria-label="Workspace" className="inline-flex rounded-md border border-slate-700 bg-slate-950/60 p-0.5">
+    <div role="group" aria-label="Workspace" className="inline-flex rounded-md border border-stone-200 bg-stone-50 p-0.5">
       {options.map((o) => {
         const active = o.value === view;
         return (
@@ -61,8 +61,8 @@ export function WorkspaceViewSwitcher({ view, onChange, disabled }: { view: Work
             aria-pressed={active}
             disabled={disabled && !active}
             onClick={() => onChange(o.value)}
-            className={`rounded px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-50 ${
-              active ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-slate-100'
+            className={`rounded px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-50 ${
+              active ? 'bg-stone-100 text-stone-900 shadow-sm' : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
             }`}
           >
             {o.label}
@@ -144,28 +144,29 @@ export function ProcurementEntryPanel({ actorRole, isStreaming, serverError, onL
   };
 
   return (
-    <section aria-labelledby={`${formId}-title`} className="flex max-h-[664px] flex-col rounded-lg border border-slate-800 bg-slate-900">
-      <header className="flex items-start justify-between gap-3 border-b border-slate-800 px-4 py-3">
-        <div>
-          <h2 id={`${formId}-title`} className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-            <PackageSearch aria-hidden className="h-4 w-4 text-sky-400" /> New procurement
+    <section aria-labelledby={`${formId}-title`} className="cc-ui panel flex min-h-0 flex-1 flex-col">
+      <header className="relative border-b border-stone-100 px-5 pb-3 pt-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id={`${formId}-title`} className="flex items-center gap-2 text-[15px] font-bold tracking-tight text-stone-900">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600"><PackageSearch aria-hidden className="h-4 w-4" /></span>
+            New procurement
           </h2>
-          <p className="mt-0.5 text-xs text-slate-400">Pick a material, set your constraints, let the agent discover and evaluate suppliers.</p>
+          <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-amber-700" title="Synthetic scenario for demonstration — not a real customer, pilot or endorsement">
+            Illustrative · synthetic
+          </span>
         </div>
-        <span className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300" title="Synthetic scenario for demonstration — not a real customer, pilot or endorsement">
-          Illustrative automotive scenario · synthetic
-        </span>
+        <p className="mt-1.5 text-[12px] leading-relaxed text-stone-500">Pick a material and your constraints. The agent discovers, negotiates and evaluates suppliers — you approve.</p>
       </header>
 
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3">
+      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
         {loadError && (
-          <p role="alert" className="flex items-center gap-2 rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+          <p role="alert" className="flex items-center gap-2 rounded border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
             <CircleAlert aria-hidden className="h-4 w-4" /> Material catalog unavailable ({loadError}). Is the API running on :4000?
           </p>
         )}
         {!catalog && !loadError && (
           <div aria-busy="true" aria-label="Loading catalog" className="space-y-2">
-            {[0, 1, 2].map((i) => <div key={i} className="h-12 animate-pulse rounded bg-slate-800/70 motion-reduce:animate-none" />)}
+            {[0, 1, 2].map((i) => <div key={i} className="h-12 animate-pulse rounded bg-stone-100 motion-reduce:animate-none" />)}
           </div>
         )}
 
@@ -173,44 +174,43 @@ export function ProcurementEntryPanel({ actorRole, isStreaming, serverError, onL
           <>
             {/* Step 1 — material */}
             <fieldset>
-              <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">1 · Material</legend>
+              <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500">1 · Material</legend>
               <div role="radiogroup" aria-label="Material catalog" className="space-y-1.5">
                 {catalog.materials.map((m) => {
                   const checked = m.cnCode === selectedCn;
                   return (
                     <label
                       key={m.cnCode}
-                      className={`flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 transition-colors focus-within:outline-2 focus-within:outline-sky-400 ${
-                        checked ? (m.supported ? 'border-sky-500/60 bg-sky-500/10' : 'border-slate-600 bg-slate-800/60') : 'border-slate-800 hover:border-slate-700 hover:bg-slate-800/40'
+                      className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 transition duration-150 focus-within:outline-2 focus-within:outline-emerald-500 ${
+                        checked
+                          ? m.supported ? 'border-emerald-400 bg-emerald-50 shadow-sm shadow-emerald-600/10' : 'border-stone-300 bg-stone-50'
+                          : 'border-stone-200 hover:-translate-y-px hover:border-emerald-200 hover:shadow-sm'
                       }`}
                     >
                       <input type="radio" name={`${formId}-cn`} value={m.cnCode} checked={checked} onChange={() => setSelectedCn(m.cnCode)} className="sr-only" />
-                      <span aria-hidden className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${checked ? 'border-sky-400' : 'border-slate-600'}`}>
-                        {checked && <span className="h-2 w-2 rounded-full bg-sky-400" />}
+                      <span aria-hidden className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${checked ? 'border-emerald-500' : 'border-stone-300'}`}>
+                        {checked && <span className="h-2 w-2 rounded-full bg-emerald-500" />}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline gap-2">
-                          <span className="font-mono text-xs text-slate-300">CN {m.cnCode}</span>
-                          <span className="truncate text-sm text-slate-100">{m.materialSpec}</span>
-                        </span>
-                        {m.category && <span className="block text-[11px] text-slate-500">{m.category}</span>}
+                        <span className="block truncate text-[13px] font-semibold text-stone-900">{m.materialSpec.replace(/\s*\(.*\)\s*$/, '')}</span>
+                        <span className="mt-0.5 block truncate text-[11px] text-stone-500"><span className="font-mono">CN {m.cnCode}</span>{m.category ? ` · ${m.category}` : ''}</span>
+                        {m.supported ? (
+                          <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                            <CheckCircle2 aria-hidden className="h-3 w-3" /> Supported · 3 pre-qualified A2A peers
+                          </span>
+                        ) : (
+                          <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-[10.5px] font-semibold text-stone-500 ring-1 ring-stone-200">
+                            <Ban aria-hidden className="h-3 w-3" /> Not available yet
+                          </span>
+                        )}
                       </span>
-                      {m.supported ? (
-                        <span className="flex shrink-0 items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
-                          <CheckCircle2 aria-hidden className="h-3.5 w-3.5" /> Supported · 3 pre-qualified A2A peers
-                        </span>
-                      ) : (
-                        <span className="flex shrink-0 items-center gap-1 rounded bg-slate-700/60 px-2 py-0.5 text-[11px] text-slate-300">
-                          <Ban aria-hidden className="h-3.5 w-3.5" /> Not available yet
-                        </span>
-                      )}
                     </label>
                   );
                 })}
               </div>
               {unsupported && material && (
-                <p role="status" className="mt-2 flex items-start gap-2 rounded border border-slate-600 bg-slate-800/60 px-3 py-2 text-xs text-slate-200">
-                  <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
+                <p role="status" className="mt-2 flex items-start gap-2 rounded border border-stone-300 bg-stone-50 px-3 py-2 text-xs text-stone-700">
+                  <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
                   <span>
                     <strong className="font-semibold">CN {material.cnCode} is not covered by the pre-qualified supplier network.</strong>{' '}
                     {material.unsupportedReason ?? 'No suppliers are contacted and no offers are shown for this material.'}
@@ -221,7 +221,7 @@ export function ProcurementEntryPanel({ actorRole, isStreaming, serverError, onL
 
             {/* Step 2 — requirements */}
             <fieldset disabled={unsupported} className="disabled:opacity-50">
-              <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">2 · Requirements</legend>
+              <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500">2 · Requirements</legend>
               <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Quick presets">
                 {presets.map((p) => (
                   <button
@@ -230,8 +230,8 @@ export function ProcurementEntryPanel({ actorRole, isStreaming, serverError, onL
                     aria-pressed={activePreset === p.presetId}
                     title={p.description}
                     onClick={() => applyPreset(p)}
-                    className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-sky-400 ${
-                      activePreset === p.presetId ? 'border-sky-500/60 bg-sky-500/15 text-sky-200' : 'border-slate-700 text-slate-300 hover:border-slate-600 hover:text-slate-100'
+                    className={`max-w-full truncate rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-emerald-500 ${
+                      activePreset === p.presetId ? 'border-emerald-400 bg-emerald-600 text-white shadow-sm shadow-emerald-600/30' : 'border-stone-200 bg-white text-stone-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700'
                     }`}
                   >
                     {p.label}
@@ -239,14 +239,14 @@ export function ProcurementEntryPanel({ actorRole, isStreaming, serverError, onL
                 ))}
               </div>
 
-              <div className="grid grid-cols-3 gap-x-3 gap-y-2.5">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
                 <NumberField id={`${formId}-qty`} label="Quantity" unit="t" value={values.requiredQtyT} error={errors.requiredQtyT} onChange={(v) => set('requiredQtyT', v)} step={values.lotStepT} />
                 <label className="flex flex-col gap-1 text-xs">
-                  <span className="text-slate-300">Destination</span>
+                  <span className="text-stone-600">Destination</span>
                   <select
                     value={values.destinationRegion}
                     onChange={(e) => set('destinationRegion', e.target.value)}
-                    className="h-8 rounded border border-slate-700 bg-slate-950 px-2 text-sm text-slate-100 focus-visible:outline-2 focus-visible:outline-sky-400"
+                    className="h-8 rounded border border-stone-200 bg-white px-2 text-sm text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500"
                   >
                     {DESTINATIONS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
                   </select>
@@ -259,13 +259,13 @@ export function ProcurementEntryPanel({ actorRole, isStreaming, serverError, onL
                 <NumberField id={`${formId}-maxsup`} label="Max suppliers" value={values.maxSuppliers} error={errors.maxSuppliers} onChange={(v) => set('maxSuppliers', v)} />
                 <NumberField id={`${formId}-lot`} label="Lot step" unit="t" value={values.lotStepT} error={errors.lotStepT} onChange={(v) => set('lotStepT', v)} />
               </div>
-              <p className="mt-2 text-[11px] text-slate-500">
+              <p className="mt-2 text-[11px] text-stone-500">
                 Budget cap {formatEur(Math.round(values.budgetEur * 100))} · {values.requiredQtyT} t in {values.lotStepT} t lots · line runs {values.dailyConsumptionT} t/day from {values.initialStockT} t on hand.
               </p>
             </fieldset>
 
             {serverError && (
-              <p role="alert" className="flex items-start gap-2 rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              <p role="alert" className="flex items-start gap-2 rounded border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                 <CircleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0" /> {serverError}
               </p>
             )}
@@ -273,26 +273,18 @@ export function ProcurementEntryPanel({ actorRole, isStreaming, serverError, onL
         )}
       </div>
 
-      <footer className="flex items-center justify-between gap-3 border-t border-slate-800 px-4 py-3">
-        <button
-          type="button"
-          onClick={onOpenRecovery}
-          className="flex items-center gap-1.5 rounded px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-sky-400"
-        >
-          <Factory aria-hidden className="h-4 w-4" /> Open PO #1042 recovery
-        </button>
-        <div className="flex items-center gap-3">
-          <span className="hidden text-[11px] text-slate-500 xl:inline">Non-binding RFQs only · nothing is purchased without your approval</span>
+      <footer className="space-y-2 border-t border-stone-100 bg-stone-50/60 px-5 py-3">
+        <div>
           <button
             type="button"
             onClick={launch}
             disabled={!canLaunch}
             aria-describedby={unsupported ? undefined : `${formId}-launch-hint`}
-            className="flex items-center gap-2 rounded-md bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 shadow-sm transition-colors hover:bg-sky-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
+            className="primary flex w-full items-center justify-center gap-2 rounded-[10px] px-4 py-2.5 text-[13.5px]"
           >
             {isStreaming ? (
               <>
-                <span aria-hidden className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-950/30 border-t-slate-950 motion-reduce:animate-none" />
+                <span aria-hidden className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none" />
                 Evaluating…
               </>
             ) : (
@@ -302,6 +294,16 @@ export function ProcurementEntryPanel({ actorRole, isStreaming, serverError, onL
             )}
           </button>
           <span id={`${formId}-launch-hint`} className="sr-only">Sends non-binding requests for quotation to pre-qualified suppliers. Nothing is purchased without approval.</span>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-stone-500">Non-binding RFQs only · nothing is purchased without your approval</span>
+          <button
+            type="button"
+            onClick={onOpenRecovery}
+            className="flex shrink-0 items-center gap-1.5 rounded-md bg-transparent px-2 py-1 text-[11.5px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-500"
+          >
+            <Factory aria-hidden className="h-3.5 w-3.5" /> PO #1042 recovery
+          </button>
         </div>
       </footer>
     </section>
@@ -329,9 +331,9 @@ function NumberField({
 }) {
   return (
     <div className="flex flex-col gap-1 text-xs">
-      <label htmlFor={id} className="text-slate-300">{label}</label>
-      <div className={`flex h-8 items-center rounded border bg-slate-950 focus-within:outline-2 focus-within:outline-sky-400 ${error ? 'border-rose-500/70' : 'border-slate-700'}`}>
-        {prefix && <span aria-hidden className="pl-2 text-slate-500">{prefix}</span>}
+      <label htmlFor={id} className="text-stone-600">{label}</label>
+      <div className={`flex h-8 items-center rounded border bg-white focus-within:outline-2 focus-within:outline-emerald-500 ${error ? 'border-rose-400' : 'border-stone-200'}`}>
+        {prefix && <span aria-hidden className="pl-2 text-stone-500">{prefix}</span>}
         <input
           id={id}
           type="number"
@@ -342,11 +344,11 @@ function NumberField({
           onChange={(e) => onChange(e.target.value)}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-err` : undefined}
-          className="h-full min-w-0 flex-1 bg-transparent px-2 text-sm tabular-nums text-slate-100 outline-none"
+          className="h-full min-w-0 flex-1 bg-transparent px-2 text-sm tabular-nums text-stone-900 outline-none"
         />
-        {unit && <span aria-hidden className="pr-2 text-slate-500">{unit}</span>}
+        {unit && <span aria-hidden className="pr-2 text-stone-500">{unit}</span>}
       </div>
-      {error && <span id={`${id}-err`} className="text-[11px] leading-tight text-rose-300">{error}</span>}
+      {error && <span id={`${id}-err`} className="text-[11px] leading-tight text-rose-700">{error}</span>}
     </div>
   );
 }
