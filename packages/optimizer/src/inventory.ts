@@ -18,8 +18,13 @@ export function simulateInventory(
   horizonDays: number,
   deliveries: Array<{ etaDay: number; qtyT: number }>,
 ): InventorySimulationResult {
+  assertNonNegativeInt(initialStockT, 'initialStockT');
+  assertNonNegativeInt(dailyConsumptionT, 'dailyConsumptionT');
+  assertNonNegativeInt(horizonDays, 'horizonDays');
   const arrivalsByDay = new Map<number, number>();
   for (const d of deliveries) {
+    assertNonNegativeInt(d.etaDay, 'delivery.etaDay');
+    assertNonNegativeInt(d.qtyT, 'delivery.qtyT');
     arrivalsByDay.set(d.etaDay, (arrivalsByDay.get(d.etaDay) ?? 0) + d.qtyT);
   }
 
@@ -50,4 +55,10 @@ export function simulateInventory(
     downtimeDayIndices,
     minPreArrivalBufferT,
   };
+}
+
+function assertNonNegativeInt(value: number, label: string): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`INVALID_INVENTORY_INPUT: ${label}=${String(value)} must be a non-negative integer`);
+  }
 }
