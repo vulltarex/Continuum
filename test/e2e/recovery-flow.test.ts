@@ -413,11 +413,8 @@ describe('CarbonClear V4 End-to-End Acceptance Flow: PO #1042 recovery (service 
     expect(localOrders(db).every((o) => o.recovery_plan_id === fresh.state.planId)).toBe(true);
   });
 
-  // KNOWN DEFECT (reported on #12): the optimizer returns benchmarkA outside allPlans, the workflow
-  // persists only allPlans as alternatives, and buildUiStateSnapshot looks for the benchmark inside
-  // alternatives. The Control Room therefore gets benchmarkA = null in RECOVERY, live and after F5.
-  // `it.fails` keeps CI green while the bug exists and turns red once it is fixed: then drop `.fails`.
-  it.fails('BUG: RECOVERY UI snapshot exposes Benchmark A (€665k econ, 4d downtime)', async () => {
+  // Regression for the defect reported on #12 (benchmark persisted outside allPlans), fixed in PR #34.
+  it('RECOVERY UI snapshot exposes Benchmark A (€665k econ, 4d downtime)', async () => {
     const db = seededDb();
     const result = await buildStack(db).workflow.runRecovery({
       threadId: 'thread-bench',
