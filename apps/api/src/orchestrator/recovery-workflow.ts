@@ -67,6 +67,8 @@ export interface RecoveryWorkflowDeps {
   supplierProfiles?: SupplierProfile[];
   /** Optional override list of simulated regulatory updates for mid-flight replay. */
   regulatoryUpdates?: RegulatoryUpdateEvent[];
+  /** Optional provider for the currently active demo scenario (used by live API server). */
+  getActiveScenarioId?: () => DemoScenarioId;
   /** Original disrupted order code for RECOVERY mode (default: 'PO-1042'). */
   defaultOriginalOrderCode?: string;
   /** Default LLM mode label surfaced in metrics when bargaining is skipped. */
@@ -1066,7 +1068,8 @@ export function createRecoveryWorkflow(deps: RecoveryWorkflowDeps): RecoveryWork
 
   async function runWorkflow(input: WorkflowRunInput): Promise<WorkflowRunResult> {
     const mode: WorkflowMode = input.mode;
-    const scenarioId: DemoScenarioId = input.scenarioId ?? 'v4_frozen';
+    const scenarioId: DemoScenarioId =
+      input.scenarioId ?? deps.getActiveScenarioId?.() ?? 'v4_frozen';
     const now = nowFn();
     const nowMs = now.getTime();
     const nowIso = now.toISOString();
@@ -1080,7 +1083,10 @@ export function createRecoveryWorkflow(deps: RecoveryWorkflowDeps): RecoveryWork
     const request = deps.persistence.getActiveRequest(input.requestId);
     const supplierProfiles = resolveSupplierProfiles();
     const preferences = resolvePreferences(input.preferences, request.id);
-    const complianceActive = Boolean(deps.complianceEngine);
+    const complianceActive =
+      Boolean(deps.complianceEngine) &&
+      (scenarioId !== 'v4_frozen' ||
+        (input.scenarioId === undefined && deps.getActiveScenarioId === undefined));
 
     const rawNotice =
       input.rawNotice ??
