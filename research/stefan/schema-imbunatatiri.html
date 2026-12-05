@@ -1,0 +1,149 @@
+<title>CarbonClear: ce lipsește</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: o coloană; două diagrame (acum vs. propus), apoi tabelul slab → soluție și cine construiește ce */
+:root{
+  --bg:#f2f4f6; --surface:#fff; --sunk:#e7ebef; --fg:#17202a; --muted:#56626e; --line:#d2d9e0;
+  --accent:#1f5f8b; --ok:#2f7d4f; --ok-bg:#dff1e6; --bad:#b3362c; --bad-bg:#f8dcd8; --warn:#a0620a; --warn-bg:#fbeccd;
+  --f-display:"Archivo","Helvetica Neue",Arial,sans-serif; --f-body:"IBM Plex Sans",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0f151b;--surface:#16202a;--sunk:#1c2833;--fg:#e4eaf0;--muted:#97a5b2;--line:#2a3846;--accent:#6fb0dc;--ok:#6cc48f;--ok-bg:#16301f;--bad:#f08279;--bad-bg:#3a1a17;--warn:#e5a94a;--warn-bg:#36280f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f151b;--surface:#16202a;--sunk:#1c2833;--fg:#e4eaf0;--muted:#97a5b2;--line:#2a3846;--accent:#6fb0dc;--ok:#6cc48f;--ok-bg:#16301f;--bad:#f08279;--bad-bg:#3a1a17;--warn:#e5a94a;--warn-bg:#36280f;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 56px}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.15;text-wrap:balance}
+h1{font-size:clamp(26px,4vw,40px);font-weight:800} h2{font-size:clamp(19px,2.4vw,24px)} h3{font-size:15px}
+p{margin:0;max-width:75ch}
+header{padding-top:36px;border-bottom:3px solid var(--fg);padding-bottom:18px;display:flex;flex-direction:column;gap:10px}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+section{display:flex;flex-direction:column;gap:12px}
+.sec{border-left:4px solid var(--accent);padding-left:14px;display:flex;flex-direction:column;gap:4px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px;overflow-x:auto}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;background:var(--sunk);padding:8px 10px}
+td{padding:9px 10px;border-top:1px solid var(--line);vertical-align:top}
+.pill{font-family:var(--f-mono);font-size:11px;padding:1px 7px;border-radius:999px;white-space:nowrap}
+.bad{background:var(--bad-bg);color:var(--bad)} .ok{background:var(--ok-bg);color:var(--ok)} .warn{background:var(--warn-bg);color:var(--warn)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.card ul{margin:0;padding-left:18px;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.note{background:var(--warn-bg);border-left:4px solid var(--warn);border-radius:4px;padding:12px 14px;font-size:14px;max-width:none}
+code{font-family:var(--f-mono);font-size:.92em}
+</style>
+
+<div class="wrap">
+<header>
+  <span class="eyebrow">CarbonClear · revizuire · 5 decembrie 2026</span>
+  <h1>Ce e slab acum și ce adăugăm</h1>
+  <p>Construit pe <code>carbonclear_FINAL_MODEL.md</code> (branch-ul <code>codex/carbonclear-research</code>), pe <code>IDEA.md</code> (PR #2), pe <code>CHALLENGE.md</code> și pe research-ul din PR #1 și #3. Roșu = punct slab. Verde = ce adăugăm.</p>
+</header>
+
+<section>
+  <div class="sec"><span class="eyebrow">Acum</span><h2>Modelul final, cu punctele slabe marcate</h2></div>
+  <div class="box">
+<pre class="mermaid">
+flowchart LR
+  N["Notificare text<br/>(e-mail de la furnizor)"]:::bad --> O[Orchestrator + SQLite]
+  O --> R["Recovery Agent (LLM)"]
+  R --> S["Sourcing & Route Tools<br/>rute inventate C1/C2"]:::bad
+  R --> G[Policy Gateway]
+  G <-->|A2A| P[Furnizori B / C / D]
+  S --> OPT["Optimizator + CBAM<br/>€25/€65 pe t, presupus"]:::bad
+  OPT --> NG["Negotiation Agent (LLM)"]
+  NG --> G
+  O <-->|AG-UI| U[Om: aprobă]
+  S -.->|"MCP doar P1"| U
+  classDef bad fill:#f8dcd8,stroke:#b3362c,color:#7a1f18
+</pre>
+  </div>
+</section>
+
+<section>
+  <div class="sec"><span class="eyebrow">Propus</span><h2>Aceeași arhitectură, plus 4 agenți noi</h2><p>Agenții noi pot fi cod determinist pe date reale, fără cost de LLM. Cu ei sunt 6 agenți cu roluri diferite, cum au cerut mentorii.</p></div>
+  <div class="box">
+<pre class="mermaid">
+flowchart LR
+  SEN["SENTINEL (nou)<br/>știri GDELT · PortWatch · vreme<br/>vede incidentul înaintea e-mailului"]:::new --> O
+  N["Notificare text"] --> O[Orchestrator + SQLite]
+  O --> R["Recovery Agent (LLM)"]
+  R --> RT["ROUTE AGENT (nou) · server MCP<br/>graf real: cost minim, timp, risc %<br/>lanț de backup"]:::new
+  R --> CO["COMPLIANCE (nou)<br/>cote UE, antidumping, sancțiuni<br/>citește certificatul de emisii"]:::new
+  R --> G[Policy Gateway]
+  G <-->|A2A| P[Furnizori B / C / D]
+  RT --> OPT["Optimizator<br/>CBAM real pe țară"]
+  CO --> OPT
+  OPT --> NG["Negotiation Agent (LLM)"]
+  NG --> G
+  NG --> VER["VERIFIER (nou)<br/>verifică planul: furnizorii au<br/>strâmtori comune? backup fals?"]:::new
+  VER --> O
+  O <-->|AG-UI| U[Om: aprobă]
+  RT -->|"MCP Apps: harta rutelor"| U
+  classDef new fill:#dff1e6,stroke:#2f7d4f,color:#14482a
+</pre>
+  </div>
+</section>
+
+<section>
+  <div class="sec"><span class="eyebrow">Slab → soluție</span><h2>Fiecare punct slab și cum îl reparăm</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Ce e slab</th><th>De ce contează</th><th>Ce adăugăm</th><th>Efort</th></tr></thead>
+    <tbody>
+      <tr><td><span class="pill bad">slab</span> Doar 2 agenți LLM</td><td>Mentorii au cerut mai mulți agenți care fac lucruri diferite</td><td>Sentinel, Route, Compliance, Verifier: în total 6 agenți</td><td><span class="pill ok">mic–mediu</span></td></tr>
+      <tr><td><span class="pill bad">slab</span> MCP e doar P1</td><td>Cu 2 protocoale sunteți la minimul cerinței; dacă unul cade, nu mai îndepliniți cerința</td><td>Route Agent ca server MCP, cu harta rutelor în MCP Apps: 3 protocoale sigure</td><td><span class="pill warn">mediu</span></td></tr>
+      <tr><td><span class="pill bad">slab</span> Rute inventate (C1 standard / C2 expres)</td><td>Partea cea mai vizuală e cea mai puțin credibilă</td><td>Graful din PR #3: porturi, strâmtori, zile, risc din date 2026</td><td><span class="pill ok">mic: e gata</span></td></tr>
+      <tr><td><span class="pill bad">slab</span> CBAM de €25/€65 pe t, presupus</td><td>Cifrele reale diferă mult: Turcia ~€110/t, India ~€278/t</td><td>Formula CBAM cu valorile implicite reale pe țară (PR #1)</td><td><span class="pill ok">mic</span></td></tr>
+      <tr><td><span class="pill bad">slab</span> Reacționează doar la e-mailul furnizorului</td><td>Concurența (Prewave) face deja alerte și orchestrare</td><td>Sentinel: aflăm din știri sau din traficul prin strâmtori înaintea furnizorului</td><td><span class="pill ok">mic</span>, cu date salvate</td></tr>
+      <tr><td><span class="pill bad">slab</span> Backup-ul nu e verificat</td><td>Doi furnizori pe aceeași strâmtoare sunt de fapt un singur punct de cădere</td><td>Verifier: riscul corelat (rute fără strâmtori comune)</td><td><span class="pill ok">mic</span></td></tr>
+      <tr><td><span class="pill bad">slab</span> Cotele și sancțiunile lipsesc</td><td>Cota Turciei s-a epuizat chiar pe 1 octombrie; peste cotă se plătește +50%</td><td>Compliance: calendarul cotelor + sancțiunile în funcție de cumpărător</td><td><span class="pill ok">mic</span></td></tr>
+      <tr><td><span class="pill warn">organizare</span> Nimic pe <code>main</code>, niciun issue</td><td>AGENTS.md cere un issue pe om; 4 oameni lucrează în paralel</td><td>Merge pe modelul final, rând în DECISIONS.md, 1 issue pe dezvoltator</td><td><span class="pill ok">30 min</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="sec"><span class="eyebrow">Momentul wow</span><h2>Demo-ul cu agenții noi, în 30 de secunde</h2></div>
+  <div class="box">
+<pre class="mermaid">
+sequenceDiagram
+  participant S as Sentinel
+  participant R as Route Agent (MCP)
+  participant C as Compliance
+  participant V as Verifier
+  participant H as Om (AG-UI)
+  Note over S: Comanda e pe Turcia: Ereğli → Constanța
+  S->>R: Știre: Bosforul închis de furtună (risc 5,5% → 100%)
+  R->>R: Recalculează graful: backup pe uscat, prin Kapıkule
+  R->>V: Propune: Turcia pe camion + al doilea furnizor
+  V-->>R: Respins: al doilea furnizor trece tot prin Marea Neagră
+  R->>C: Plan cu rute disjuncte
+  C-->>R: Cota e liberă, CBAM ~€110/t, fără sancțiuni
+  R->>H: Un singur plan: cost, zile, risc %
+  H-->>R: Aprobă → comanda nouă e salvată
+</pre>
+  </div>
+</section>
+
+<section>
+  <div class="sec"><span class="eyebrow">Cine construiește cu ce</span><h2>Abonamentele Pro vs. API</h2></div>
+  <div class="cols">
+    <div class="card"><h3>Claude Pro · ChatGPT Pro · Gemini Pro</h3><ul>
+      <li>Merg pentru <b>a scrie codul</b>: Claude Code, Codex și Gemini CLI, adică exact ce folosiți acum.</li>
+      <li><b>Nu</b> pot fi apelate de aplicația voastră ca API. Abonamentul e pentru om, în aplicația de chat sau în tool-urile de cod.</li>
+    </ul></div>
+    <div class="card"><h3>Agenții LLM din aplicație (Recovery, Negotiation)</h3><ul>
+      <li>Au nevoie de o <b>cheie API</b>: Anthropic Console, OpenAI Platform sau Google AI Studio, cu plată la consum.</li>
+      <li>Google AI Studio are un nivel gratuit pentru Gemini API, cu limite. Verificați limitele actuale.</li>
+      <li>Modelul final ținteste 2–4 apeluri LLM pe rulare, deci costul pentru demo e mic.</li>
+    </ul></div>
+    <div class="card"><h3>Cei 4 agenți noi</h3><ul>
+      <li>Pot fi <b>cod determinist</b> pe date salvate: <b>fără API LLM, fără cost</b>.</li>
+      <li>Opțional, un LLM poate formula explicațiile; e un apel în plus.</li>
+      <li>Datele (GDELT, PortWatch, Open-Meteo) sunt gratuite.</li>
+    </ul></div>
+  </div>
+  <p class="note">Regula din AGENTS.md: orice dependență nouă (de exemplu un SDK de LLM sau searoute) se aprobă întâi de omul care lucrează cu agentul.</p>
+</section>
+</div>
