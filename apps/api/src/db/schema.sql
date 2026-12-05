@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS requests (
   destination_region TEXT NOT NULL DEFAULT 'EU-RO-Pitesti',
   quote_ttl_seconds INTEGER NOT NULL DEFAULT 900,
   achizitor_approval_limit_cents INTEGER NOT NULL DEFAULT 20000000,
+  -- Buyer preferences (favorite suppliers, trusted-only) as JSON (#46)
+  preferences_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -115,6 +117,10 @@ CREATE TABLE IF NOT EXISTS recovery_plans (
   metrics_json TEXT,
   -- Canonical SHA-256 of the confirmed offer terms the winning plan was built on
   offer_terms_fingerprint TEXT,
+  -- Continuum decision set (multi-candidate), human-selected candidate & compliance snapshot (#46)
+  decision_set_json TEXT,
+  selected_candidate_id TEXT,
+  compliance_json TEXT,
   expires_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
@@ -137,6 +143,7 @@ CREATE TABLE IF NOT EXISTS approvals (
   idempotency_key TEXT NOT NULL UNIQUE,
   operation_fingerprint TEXT NOT NULL,
   created_order_ids_json TEXT NOT NULL,
+  selected_candidate_id TEXT,
   decided_at TEXT NOT NULL
 );
 
