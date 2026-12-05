@@ -6,7 +6,8 @@
  * SQLite repository -> executeHitlApprovalTransaction. Every expected figure is read from
  * fixtures/expected_results.json, never typed in by hand.
  *
- * Stage 2 (HTTP/AG-UI SSE/F5 through the Express API) follows once #12 is merged.
+ * Stage 2 (bottom describe): the same flows through the production API wiring (createDefaultDeps),
+ * the real AG-UI SSE stream (HttpAgent), GET /api/state reloads and an API restart on the same DB file.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,6 +33,16 @@ import { seedRecoveryBaseline, SEEDED_ORDER_ID, SEEDED_REQUEST_ID } from '../../
 import { simulateQuoteExpiryInDb } from '../../apps/api/src/orchestrator/expiry.js';
 import { startPeerServer, type RunningPeerServer } from '../../apps/peers/src/server.js';
 import { BENCHMARK_A, EXPECTED } from '../optimizer/fixture-offers.js';
+import {
+  approvalResume,
+  dbCounts,
+  getState,
+  postJson,
+  resetStack,
+  runSse,
+  startE2eStack,
+  type E2eStack,
+} from './support/api-harness.js';
 
 type Db = ReturnType<typeof openDatabase>;
 
@@ -413,11 +424,8 @@ describe('CarbonClear V4 End-to-End Acceptance Flow: PO #1042 recovery (service 
     expect(localOrders(db).every((o) => o.recovery_plan_id === fresh.state.planId)).toBe(true);
   });
 
-  // KNOWN DEFECT (reported on #12): the optimizer returns benchmarkA outside allPlans, the workflow
-  // persists only allPlans as alternatives, and buildUiStateSnapshot looks for the benchmark inside
-  // alternatives. The Control Room therefore gets benchmarkA = null in RECOVERY, live and after F5.
-  // `it.fails` keeps CI green while the bug exists and turns red once it is fixed: then drop `.fails`.
-  it.fails('BUG: RECOVERY UI snapshot exposes Benchmark A (€665k econ, 4d downtime)', async () => {
+  // Regression for the defect reported on #12 (benchmark persisted outside allPlans), fixed in PR #34.
+  it('RECOVERY UI snapshot exposes Benchmark A (€665k econ, 4d downtime)', async () => {
     const db = seededDb();
     const result = await buildStack(db).workflow.runRecovery({
       threadId: 'thread-bench',
@@ -487,5 +495,166 @@ describe('CarbonClear V4 End-to-End Acceptance Flow: PO #1042 recovery (service 
     expect(retry.alreadyCommitted).toBe(true);
     expect(localOrders(db3)).toHaveLength(2);
     db3.close();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Stage 2: HTTP + AG-UI SSE + real reload through the production API wiring
+// ---------------------------------------------------------------------------
+
+describe('CarbonClear V4 End-to-End Acceptance Flow: PO #1042 recovery over HTTP/AG-UI SSE', () => {
+  let stack: E2eStack;
+  const api = () => stack.api.baseUrl;
+  const recoveryProps = (actorRole: DemoRole = 'Aprobator financiar') => ({
+    forwardedProps: { workflowMode: 'RECOVERY', actorRole, rawNotice: NOMINAL_NOTICE },
+  });
+
+  beforeAll(async () => {
+    stack = await startE2eStack();
+  });
+
+  afterAll(async () => {
+    await stack?.close();
+  });
+
+  beforeEach(async () => {
+    await resetStack(stack);
+  });
+
+  it('streams the AG-UI lifecycle in order and ends with RUN_FINISHED(interrupt) for the CFO', async () => {
+    const run = await runSse(api(), 'thread-http-nominal', 'run-http-nominal', recoveryProps());
+
+    expect(run.runError).toBeNull();
+    expect(run.types[0]).toBe('RUN_STARTED');
+    expect(run.types.at(-1)).toBe('RUN_FINISHED');
+    const steps = run.events.filter((e) => e.type === 'STEP_STARTED').map((e) => (e as any).stepName);
+    expect(steps).toEqual(['DIAGNOSING', 'DISCOVERY', 'OPTIMIZING', 'BARGAINING', 'REVALIDATING', 'AWAITING_APPROVAL']);
+    expect(run.types.lastIndexOf('STATE_SNAPSHOT')).toBeLessThan(run.types.lastIndexOf('RUN_FINISHED'));
+    const toolNames = run.events.filter((e) => e.type === 'TOOL_CALL_START').map((e) => (e as any).toolCallName);
+    expect(toolNames).toContain('a2a_discover_all');
+    expect(run.custom.some((c) => c.name === 'carbonclear.timeline')).toBe(true);
+
+    expect(stack.api.deps.workflowProvider).toBe('live');
+    expect(run.snapshot?.llmMode).toBe('REPLAY');
+    expect(run.snapshot?.winningPlan?.planKey).toBe(POST.winnerPlanKey);
+    expect(run.snapshot?.winningPlan?.landedCostCents).toBe(POST.plans['B1+C2'].landedCostCents);
+    expect(run.snapshot?.negotiatedSavingsCents).toBe(POST.negotiatedSavingsCents);
+    expect(run.snapshot?.netEconomicBenefitVsACents).toBe(POST.netEconomicBenefitVsACents);
+    expect(run.snapshot?.benchmarkA?.economicCostCents).toBe(EXPECTED.benchmarkA.economicCostCents);
+    expect(run.interrupt).toMatchObject({ reason: 'hitl_plan_approval', requiredRole: 'Aprobator financiar' });
+  });
+
+  it('ambiguous notice: SSE interrupt needs_clarification with 0 A2A calls, then resume[] with the clarification', async () => {
+    const thread = 'thread-http-clarify';
+    const halted = await runSse(api(), thread, 'run-http-clarify-1', {
+      forwardedProps: { workflowMode: 'RECOVERY', actorRole: 'Achizitor', rawNotice: AMBIGUOUS_NOTICE },
+    });
+    expect(halted.runError).toBeNull();
+    expect(halted.interrupt?.reason).toBe('needs_clarification');
+    expect(halted.snapshot?.workflowState).toBe('NEEDS_CLARIFICATION');
+    expect(halted.snapshot?.a2aTranscript).toEqual([]);
+    expect(dbCounts(stack.api)).toMatchObject({ offers: 0, localOrders: 0, approvals: 0 });
+    expect((await getState(api(), thread)).initialOrder?.status).toBe('CONFIRMED');
+
+    const resumed = await runSse(api(), thread, 'run-http-clarify-2', {
+      forwardedProps: { actorRole: 'Aprobator financiar' },
+      resume: [
+        {
+          interruptId: halted.interrupt!.id,
+          status: 'resolved',
+          payload: {
+            clarificationText: 'Directorul fabricii confirmă oprirea completă a laminorului.',
+            confirmedReleasedQtyT: 500,
+            releaseReference: 'REL-UA-1042-CONFIRMED',
+          },
+        },
+      ],
+    });
+    expect(resumed.runError).toBeNull();
+    expect(resumed.interrupt?.reason).toBe('hitl_plan_approval');
+    expect(resumed.snapshot?.winningPlan?.planKey).toBe(POST.winnerPlanKey);
+    expect(resumed.snapshot?.a2aTranscript.length).toBeGreaterThan(0);
+  });
+
+  it('POST /api/dev/expire-offers blocks the pending approval over SSE; a fresh re-discovery then commits', async () => {
+    const thread = 'thread-http-expiry';
+    const first = await runSse(api(), thread, 'run-http-expiry-1', recoveryProps());
+    expect(first.interrupt?.reason).toBe('hitl_plan_approval');
+
+    const expired = await postJson(api(), '/api/dev/expire-offers', { threadId: thread });
+    expect(expired.status).toBe(200);
+    expect(expired.json.updatedOffers).toBeGreaterThan(0);
+
+    const before = dbCounts(stack.api);
+    const blocked = await runSse(api(), thread, 'run-http-expiry-approve', approvalResume(first.interrupt!, CFO, 'idem-expired'));
+    expect(blocked.runError?.code).toBe('QUOTE_EXPIRED');
+    expect(dbCounts(stack.api)).toEqual(before);
+
+    const fresh = await runSse(api(), thread, 'run-http-expiry-2', recoveryProps());
+    expect(fresh.interrupt?.planId).not.toBe(first.interrupt?.planId);
+    expect(fresh.snapshot?.winningPlan?.planKey).toBe(POST.winnerPlanKey);
+    const commit = await runSse(api(), thread, 'run-http-expiry-commit', approvalResume(fresh.interrupt!, CFO, 'idem-fresh'));
+    expect(commit.runError).toBeNull();
+    const state = await getState(api(), thread);
+    expect(state.workflowState).toBe('COMMITTED_LOCAL');
+    expect(state.createdLocalOrders).toHaveLength(2);
+    expect(dbCounts(stack.api).localOrders).toBe(2);
+  });
+
+  it('reload & retry: cancelled dialog, F5 via GET /api/state, API restart, network retry -> zero duplicate orders', async () => {
+    const thread = 'thread-http-reload';
+    const run = await runSse(api(), thread, 'run-http-reload', recoveryProps());
+    const live = run.snapshot!;
+
+    // Closing the HITL dialog decides nothing: the interrupt stays pending.
+    const cancelled = await runSse(api(), thread, 'run-http-cancel', approvalResume(run.interrupt!, CFO, 'idem-cancel', 'cancelled'));
+    expect(cancelled.interrupt?.id).toBe(run.interrupt!.id);
+    expect(dbCounts(stack.api).approvals).toBe(0);
+
+    // F5 before approval, after an API process restart on the same SQLite file.
+    await stack.restartApi();
+    const reloaded = await getState(api(), thread);
+    expect(reloaded).toMatchObject({
+      llmMode: 'REPLAY',
+      workflowState: 'AWAITING_APPROVAL',
+      planId: live.planId,
+      revision: live.revision,
+      planHash: live.planHash,
+    });
+    expect(reloaded.winningPlan).toEqual(live.winningPlan);
+    expect(reloaded.offerEvaluations).toEqual(live.offerEvaluations);
+    expect(reloaded.a2aTranscript).toEqual(live.a2aTranscript);
+    expect(reloaded.benchmarkA).toEqual(live.benchmarkA);
+    expect(reloaded.timeline.length).toBeGreaterThan(0);
+    expect(reloaded.pendingInterrupt?.id).toBe(run.interrupt!.id);
+
+    // Approve from the rehydrated interrupt (what the browser holds after F5).
+    const approve = approvalResume(reloaded.pendingInterrupt!, CFO, 'idem-reload');
+    const committed = await runSse(api(), thread, 'run-http-reload-approve', approve);
+    expect(committed.runError).toBeNull();
+    const result = JSON.parse(
+      (committed.events.find((e) => e.type === 'TOOL_CALL_RESULT') as any).content,
+    ) as { createdOrderIds: string[]; alreadyCommitted: boolean };
+    expect(result).toMatchObject({ alreadyCommitted: false });
+    expect(result.createdOrderIds).toHaveLength(2);
+
+    // Network retry of the same click (same idempotency key) after another restart replays, never re-commits.
+    await stack.restartApi();
+    const retry = await runSse(api(), thread, 'run-http-reload-retry', approve);
+    expect(retry.runError).toBeNull();
+    const replay = retry.custom.find((c) => c.name === 'carbonclear.hitl_replay')!.value as {
+      alreadyCommitted: boolean;
+      createdOrderIds: string[];
+    };
+    expect(replay.alreadyCommitted).toBe(true);
+    expect([...replay.createdOrderIds].sort()).toEqual([...result.createdOrderIds].sort());
+
+    const after = await getState(api(), thread);
+    expect(after.workflowState).toBe('COMMITTED_LOCAL');
+    expect(after.pendingInterrupt).toBeNull();
+    expect(after.initialOrder?.status).toBe('RECOVERY_AUTHORIZED_LOCAL');
+    expect(after.createdLocalOrders.map((o) => `${o.supplierId}:${o.routeId}:${o.qtyT}`)).toEqual(['B:B1:200', 'C:C2:300']);
+    expect(after.createdLocalOrders.reduce((s, o) => s + o.totalLandedCents, 0)).toBe(POST.plans['B1+C2'].landedCostCents);
+    expect(dbCounts(stack.api)).toMatchObject({ localOrders: 2, approvals: 1 });
   });
 });
