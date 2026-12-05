@@ -1,0 +1,34 @@
+- cum garanteaza supplierul stocul? 
+- lipsa de productie este un eveniment neasteptat
+- nu e voie in UE sa faci comanda cumulativa
+- sdguri
+- furnizorii lucreaza printr-un sistem de "bursa"
+- se liciteaza
+- cel mai mare volum de conformitate livrat si sa comanzi mai mult
+- integrat parametrii de lucru:
+	pentru fiecare sectiune: parametru tonaj
+	grad de conformitate: norma legala legata de comportamentul merceologic al materialelor = cantitatea care este asigurata sa fie intr un interval; in momentul in care un importator cere un material,de ex otel, trebuie un grad de puritate a metalului intr un interval ex 95%; dar cine are prodcutie garantata si dovedita in interval poate sa faca bine
+	frecventa comenzii
+	
+- pentru UE: agent sau caller care sa urmareasca regulamentele europeene: cand se face o commanda apare un popup cu latest changes art x link;
+
+- main offers + camp others, daca de ex au 40 in loc de 50 tone
+	- de ex daca supplier de 40 e mai trusted decat supplier de 50
+
+- prewave = firma de compliance etica europeene
+	- mcp? a2a?
+
+- tari banned: supplier care aduc de acolo tot banned
+
+- blacklisted countries for no economical exchange: world bank sau onu : sa fie updated!!!!##
+
+- daca agentul de compliance verifica normele europeene, world bank, etc... este suficient pentru hackathon
+
+- funnel of intelligence: sursa cu cea mai mare "volatilitate" sa fie ultima citita
+
+- posibilitatea de favorites la suppliers
+
+- preferat supplier cu care am mai lucrat sa nu reiau procesul de verificare compliance de la zero
+
+- pe cbam: agent sa dea exact reglementarea din sdg; procedur de aplicare cross industry; si de acolo plec ca si nevoie
+	- din norma obligatoriu -> nevoie -> 
