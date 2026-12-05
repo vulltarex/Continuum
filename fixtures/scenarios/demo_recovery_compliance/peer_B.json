@@ -1,0 +1,88 @@
+{
+  "_syntheticNotice": "ISOLATED SCENARIO PEER B FIXTURE (demo_recovery_compliance) — Mount ONLY in apps/peers (:4101). Synthetic hackathon data; never ship privatePolicy to buyer API or browser.",
+  "scenarioId": "demo_recovery_compliance",
+  "supplierId": "B",
+  "supplierName": "Danube EU Steel Hub (Peer B — EU Regional Warehouse)",
+  "port": 4101,
+  "cnCode": "72083800",
+  "lotId": "B-LOT-2026",
+  "lotMaxT": 200,
+  "cbamEvidenceStatus": "EU_FREE_CIRCULATION",
+  "estimatedCbamCentsPerT": 0,
+  "cbamEvidence": {
+    "origin": "EU Free Circulation (Regional Warehouse — DE)",
+    "supplierRegistrationCountry": "DE",
+    "shipmentOriginCountry": "DE",
+    "customsOriginCountry": "DE",
+    "meltAndPourCountry": "DE",
+    "steelInputOriginCountry": "DE",
+    "note": "Goods already cleared in EU free circulation; €0 additional buyer CBAM obligation."
+  },
+  "routes": [
+    {
+      "routeId": "B1",
+      "label": "EU Regional Truck Dispatch",
+      "etaDay": 1,
+      "minT": 50,
+      "maxT": 200,
+      "stepT": 50,
+      "indicativeDeliveredPriceCentsPerT": 86000,
+      "open": true
+    }
+  ],
+  "commercialTermsText": "Spot EU regional warehouse rate €860/t (transport included, already in EU free circulation). Volume flexibility may apply if buyer commits to the entire 200 t lot with immediate dispatch authorization after buyer approval.",
+  "privatePolicy": {
+    "negotiable": true,
+    "minDeliveredPriceCentsPerT": 82000,
+    "requiresFullLotT": 200,
+    "dispatchOnlyAfterHumanApproval": true,
+    "counterOfferStepCentsPerT": 2000
+  },
+  "evidencePolicy": {
+    "defaultDecision": "PROVIDED",
+    "documents": [
+      {
+        "documentId": "doc-B-eu-origin-2026",
+        "evidenceType": "ORIGIN_DECLARATION",
+        "supplierId": "B",
+        "lotId": "B-LOT-2026",
+        "cnCode": "72083800",
+        "documentRef": "EU-FC-DECL-B-2026-SYN",
+        "issuer": "Danube EU Steel Hub Compliance Desk (Synthetic)",
+        "issuedAt": "2026-12-01T08:00:00.000Z",
+        "expiresAt": "2027-06-01T08:00:00.000Z",
+        "synthetic": true,
+        "verified": true,
+        "provenanceClaims": {
+          "supplierRegistrationCountry": "DE",
+          "shipmentOriginCountry": "DE",
+          "customsOriginCountry": "DE",
+          "meltAndPourCountry": "DE",
+          "steelInputOriginCountry": "DE",
+          "enStandard": "EN 10025-2"
+        },
+        "summary": "Synthetic EU free-circulation warehouse origin attestation for B-LOT-2026."
+      },
+      {
+        "documentId": "doc-B-mtc-2026",
+        "evidenceType": "MILL_TEST_CERT_EN10204",
+        "supplierId": "B",
+        "lotId": "B-LOT-2026",
+        "cnCode": "72083800",
+        "documentRef": "MTC-3.1-B-2026-SYN",
+        "issuer": "Danube EU Steel Hub QA Lab (Synthetic)",
+        "issuedAt": "2026-12-01T08:00:00.000Z",
+        "expiresAt": "2027-06-01T08:00:00.000Z",
+        "synthetic": true,
+        "verified": true,
+        "provenanceClaims": {
+          "meltAndPourCountry": "DE",
+          "steelInputOriginCountry": "DE",
+          "enStandard": "EN 10025-2 S355JR"
+        },
+        "summary": "Synthetic EN 10204 3.1 Mill Test Certificate for B-LOT-2026."
+      }
+    ],
+    "note": "Synthetic EU free circulation dossier available."
+  }
+}

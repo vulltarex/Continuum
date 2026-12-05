@@ -1,0 +1,71 @@
+{
+  "_syntheticNotice": "ISOLATED SCENARIO PEER D FIXTURE (demo_restricted_origin) — Mount ONLY in apps/peers (:4103). Synthetic regression scenario: economically cheapest offer (B1+D1 = €354,500) carrying restricted steel melt-and-pour/input provenance (RU slab rolled/shipped via TR) that MUST be BLOCKED deterministically even when marked Favorite.",
+  "scenarioId": "demo_restricted_origin",
+  "supplierId": "D",
+  "supplierName": "Black Sea Reroll Works (Peer D — Restricted Steel Input Scenario)",
+  "port": 4103,
+  "cnCode": "72083800",
+  "lotId": "D-LOT-RESTRICTED-2026",
+  "lotMaxT": 300,
+  "cbamEvidenceStatus": "VERIFIED_SIMULATED",
+  "estimatedCbamCentsPerT": 2500,
+  "cbamEvidence": {
+    "origin": "Shipped from third-country port TR; primary steel slab melt-and-pour origin RU (restricted under EU 833/2014 Art. 3g stub)",
+    "supplierRegistrationCountry": "TR",
+    "shipmentOriginCountry": "TR",
+    "customsOriginCountry": "TR",
+    "meltAndPourCountry": "RU",
+    "steelInputOriginCountry": "RU",
+    "originDeclarationRef": "ORIG-TR-REROLL-2026-SYN",
+    "meltAndPourCertRef": "MP-RU-SLAB-2026-SYN",
+    "installationId": "INST-EXT-REROLL-99-SIM",
+    "reportingPeriod": "2026-Q1..Q4",
+    "productionRoute": "BOF",
+    "note": "Synthetic restricted-origin test lot: cheap €610/t delivered (+ €25/t CBAM = €635/t) shipped via TR, but melt-and-pour and slab input originate in RU. Must be BLOCKED unconditionally."
+  },
+  "routes": [
+    {
+      "routeId": "D1",
+      "label": "Discounted Express Sea + Truck Corridor",
+      "etaDay": 5,
+      "minT": 50,
+      "maxT": 300,
+      "stepT": 50,
+      "indicativeDeliveredPriceCentsPerT": 61000,
+      "open": true
+    }
+  ],
+  "commercialTermsText": "Discounted spot export rate €610/t delivered Day 5 (max 300 t, transport included) shipped via Turkish port using third-party rerolled slab feedstock.",
+  "privatePolicy": {
+    "negotiable": false,
+    "firmQuoteReason": "FIRM_QUOTE: Discounted spot reroll export rate is firm."
+  },
+  "evidencePolicy": {
+    "defaultDecision": "PROVIDED",
+    "documents": [
+      {
+        "documentId": "doc-D-restricted-mp-2026",
+        "evidenceType": "MELT_AND_POUR_CERT",
+        "supplierId": "D",
+        "lotId": "D-LOT-RESTRICTED-2026",
+        "cnCode": "72083800",
+        "documentRef": "MP-RU-SLAB-2026-SYN",
+        "issuer": "Black Sea Reroll Works QA (Synthetic)",
+        "issuedAt": "2026-12-01T12:00:00.000Z",
+        "expiresAt": "2027-06-01T12:00:00.000Z",
+        "synthetic": true,
+        "verified": true,
+        "provenanceClaims": {
+          "supplierRegistrationCountry": "TR",
+          "shipmentOriginCountry": "TR",
+          "customsOriginCountry": "TR",
+          "meltAndPourCountry": "RU",
+          "steelInputOriginCountry": "RU",
+          "productionRoute": "BOF"
+        },
+        "summary": "Synthetic melt-and-pour disclosure showing RU slab origin rerolled/shipped via TR."
+      }
+    ],
+    "note": "Synthetic restricted-origin disclosure."
+  }
+}

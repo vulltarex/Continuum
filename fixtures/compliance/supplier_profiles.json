@@ -1,0 +1,119 @@
+{
+  "_syntheticNotice": "SYNTHETIC SUPPLIER QUALIFICATION & COLLABORATION HISTORY — Illustrative PoliHack v.20 Continuum demo data. Not real supplier relationships or legal certifications.",
+  "schemaVersion": "1.0.0",
+  "profiles": [
+    {
+      "supplierId": "B",
+      "supplierName": "Danube EU Steel Hub (Peer B — EU Regional Warehouse)",
+      "syntheticHistory": true,
+      "registrationCountry": "DE",
+      "previouslyUsed": true,
+      "completedOrdersCount": 4,
+      "deliveredTonnageT": 800,
+      "historicallyConforming": true,
+      "conformingGradeRange": "EN 10025-2 S235JR–S355JR (96.5%–99.2% grade conformance)",
+      "onTimeDeliveryRatePct": 98.0,
+      "qualificationStatus": "QUALIFIED",
+      "lastVerifiedAt": "2026-11-15T10:00:00.000Z",
+      "qualificationExpiresAt": "2027-11-15T10:00:00.000Z",
+      "documentsOnFile": [
+        {
+          "documentId": "doc-prof-B-qual-2026",
+          "evidenceType": "TECHNICAL_QUALIFICATION",
+          "supplierId": "B",
+          "lotId": "B-LOT-2026",
+          "cnCode": "72083800",
+          "documentRef": "QUAL-EU-DANUBE-2026-SYN",
+          "issuer": "Continuum Synthetic Buyer QA Registry",
+          "issuedAt": "2026-11-15T10:00:00.000Z",
+          "expiresAt": "2027-11-15T10:00:00.000Z",
+          "synthetic": true,
+          "verified": true,
+          "provenanceClaims": {
+            "supplierRegistrationCountry": "DE",
+            "enStandard": "EN 10025-2"
+          },
+          "summary": "Synthetic historical EU warehouse supplier technical qualification on file."
+        }
+      ],
+      "defaultFavorite": false,
+      "historySummary": "Synthetic history: 4 completed EU regional deliveries (800 t), 98.0% on-time, active EN 10025 qualification."
+    },
+    {
+      "supplierId": "C",
+      "supplierName": "Anatolia EAF Mill (Peer C — Non-EU Verified Simulated)",
+      "syntheticHistory": true,
+      "registrationCountry": "TR",
+      "previouslyUsed": true,
+      "completedOrdersCount": 1,
+      "deliveredTonnageT": 300,
+      "historicallyConforming": true,
+      "conformingGradeRange": "EN 10025-2 S355JR (95.4%–98.1% grade conformance)",
+      "onTimeDeliveryRatePct": 92.0,
+      "qualificationStatus": "PROVISIONAL",
+      "lastVerifiedAt": "2026-10-20T09:30:00.000Z",
+      "qualificationExpiresAt": "2027-04-20T09:30:00.000Z",
+      "documentsOnFile": [
+        {
+          "documentId": "doc-prof-C-qual-2026",
+          "evidenceType": "TECHNICAL_QUALIFICATION",
+          "supplierId": "C",
+          "lotId": "C-LOT-EAF-2026",
+          "cnCode": "72083800",
+          "documentRef": "QUAL-TR-ANATOLIA-2026-SYN",
+          "issuer": "Continuum Synthetic Buyer QA Registry",
+          "issuedAt": "2026-10-20T09:30:00.000Z",
+          "expiresAt": "2027-04-20T09:30:00.000Z",
+          "synthetic": true,
+          "verified": true,
+          "provenanceClaims": {
+            "supplierRegistrationCountry": "TR",
+            "enStandard": "EN 10025-2",
+            "installationId": "INST-TR-EAF-09-SIM",
+            "productionRoute": "EAF"
+          },
+          "summary": "Synthetic provisional EAF mill technical qualification on file (1 prior trial order)."
+        }
+      ],
+      "defaultFavorite": false,
+      "historySummary": "Synthetic history: 1 completed trial order (300 t), 92.0% on-time, provisional EAF qualification."
+    },
+    {
+      "supplierId": "D",
+      "supplierName": "Black Sea Steel Works (Peer D — Previously Qualified Partner)",
+      "syntheticHistory": true,
+      "registrationCountry": "RS",
+      "previouslyUsed": true,
+      "completedOrdersCount": 14,
+      "deliveredTonnageT": 4200,
+      "historicallyConforming": true,
+      "conformingGradeRange": "EN 10025-2 S275JR–S355J2 (97.8%–99.6% grade conformance)",
+      "onTimeDeliveryRatePct": 99.1,
+      "qualificationStatus": "QUALIFIED",
+      "lastVerifiedAt": "2026-11-28T14:00:00.000Z",
+      "qualificationExpiresAt": "2027-11-28T14:00:00.000Z",
+      "documentsOnFile": [
+        {
+          "documentId": "doc-prof-D-qual-2026",
+          "evidenceType": "TECHNICAL_QUALIFICATION",
+          "supplierId": "D",
+          "lotId": "D-LOT-COMP-2026",
+          "cnCode": "72083800",
+          "documentRef": "QUAL-RS-PARTNER-D-2026-SYN",
+          "issuer": "Continuum Synthetic Buyer QA Registry",
+          "issuedAt": "2026-11-28T14:00:00.000Z",
+          "expiresAt": "2027-11-28T14:00:00.000Z",
+          "synthetic": true,
+          "verified": true,
+          "provenanceClaims": {
+            "supplierRegistrationCountry": "RS",
+            "enStandard": "EN 10025-2"
+          },
+          "summary": "Synthetic multi-year buyer technical qualification on file. Note: prior technical qualification never bypasses lot-specific legal origin or melt-and-pour checks."
+        }
+      ],
+      "defaultFavorite": true,
+      "historySummary": "Synthetic history: 14 completed deliveries (4,200 t), 99.1% on-time, long-standing qualified partner. Lot-specific origin evidence is still required on every new import."
+    }
+  ]
+}

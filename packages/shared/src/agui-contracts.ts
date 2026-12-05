@@ -1,15 +1,22 @@
 import type {
+  BuyerPreferences,
   CbamComparisonSummary,
+  DecisionSetDto,
   DemoRole,
+  DemoScenarioId,
   DiagnosisOutcome,
   EvaluatedPlan,
   MoneyCents,
+  OfferComplianceSummary,
   OfferDto,
   OfferEvaluation,
   OrderDto,
   RecoveryWorkflowState,
   RedactedA2aAuditEntry,
+  RegulatoryAlertDto,
+  RegulatoryCatalogMetadata,
   RequestConfig,
+  SupplierProfile,
   WorkflowMode,
 } from './types.js';
 
@@ -20,6 +27,10 @@ export interface PendingInterruptDto {
   planId?: string;
   revision?: number;
   planHash?: string;
+  decisionSetId?: string;
+  selectedCandidateId?: string | null;
+  executableCandidateIds?: string[];
+  complianceSnapshotHash?: string | null;
   requiredRole?: DemoRole;
   landedCostCents?: MoneyCents;
   expiresAt?: string;
@@ -40,6 +51,7 @@ export interface CarbonClearUiState {
   syntheticDataBanner: string;
   llmMode: 'LIVE' | 'REPLAY';
   workflowMode?: WorkflowMode;
+  scenarioId?: DemoScenarioId;
   threadId: string;
   runId: string | null;
   planId: string | null;
@@ -56,6 +68,13 @@ export interface CarbonClearUiState {
   benchmarkA: EvaluatedPlan | null;
   evaluatedPlans: EvaluatedPlan[];
   winningPlan: EvaluatedPlan | null;
+  decisionSet?: DecisionSetDto | null;
+  selectedCandidateId?: string | null;
+  supplierProfiles?: SupplierProfile[];
+  preferences?: BuyerPreferences;
+  complianceByOfferId?: Record<string, OfferComplianceSummary>;
+  regulatoryAlerts?: RegulatoryAlertDto[];
+  catalogMeta?: RegulatoryCatalogMetadata | null;
   cbamComparison?: CbamComparisonSummary | null;
   noFeasibleReason?: string | null;
   negotiatedSavingsCents: MoneyCents;
@@ -73,6 +92,9 @@ export interface HitlResumePayload {
   actorRole: DemoRole;
   expectedRevision: number;
   expectedPlanHash: string;
+  decisionSetId?: string;
+  selectedCandidateId?: string;
+  expectedComplianceSnapshotHash?: string;
   reason?: string;
 }
 

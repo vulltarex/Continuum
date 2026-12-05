@@ -1,0 +1,128 @@
+{
+  "_syntheticNotice": "UNVERIFIED DEVELOPMENT STUB CATALOG — PoliHack v.20 Continuum Business Mentor Upgrade. Do NOT treat as verified legal advice or commercial compliance certification; replace with research-team primary-source verified data prior to demo freeze.",
+  "schemaVersion": "1.0.0",
+  "catalogVersion": "2026.12.05-dev-stub.1",
+  "verificationStatus": "UNVERIFIED_DEV_STUB",
+  "lastUpdated": "2026-12-05T20:00:00.000Z",
+  "legalDisclaimer": "Development stub for deterministic testing only — does not certify legal compliance; requires primary-source legal verification prior to commercial use. A PASS result means implemented checks passed with available evidence and does not constitute legal certification.",
+  "rules": [
+    {
+      "ruleId": "RULE-EU-833-2014-ART3G-7208",
+      "title": "EU Iron & Steel Import Restrictions — Restricted Steel Input & Melt-and-Pour Provenance (CN 72083800)",
+      "domain": "TRADE_RESTRICTIONS_SANCTIONS",
+      "regulationId": "Council Regulation (EU) No 833/2014",
+      "celexId": "32014R0833",
+      "articleRef": "Article 3g (placeholder stub — verify exact exemptions & annex scope)",
+      "annexRef": "Annex XVII",
+      "publicationDate": "2014-07-31",
+      "applicableDate": "2023-09-30",
+      "cnCodes": ["72083800"],
+      "originRestriction": {
+        "restrictedMeltAndPourCountries": ["RU", "BY"],
+        "restrictedSteelInputCountries": ["RU", "BY"],
+        "exemptEuFreeCirculation": true,
+        "note": "Distinguishes melt-and-pour and steel input origin from supplier registration country, shipment origin, and customs origin. World Bank debarment is NOT treated as an EU private-sector trade prohibition."
+      },
+      "requiredEvidence": ["MELT_AND_POUR_CERT", "ORIGIN_DECLARATION"],
+      "missingEvidenceStatus": "EVIDENCE_REQUESTED",
+      "violationStatus": "BLOCKED",
+      "sourceUrl": "https://eur-lex.europa.eu/eli/reg/2014/833/oj",
+      "verificationStatus": "UNVERIFIED_DEV_STUB",
+      "notes": "UNVERIFIED DEV STUB: Research team to confirm exact consolidated Article 3g scope, Annex XVII CN 7208 coverage, partner-country exemptions, and accepted documentary proof (e.g., Mill Test Certificate EN 10204)."
+    },
+    {
+      "ruleId": "RULE-EU-ORIGIN-PROVENANCE-7208",
+      "title": "Steel Origin & Provenance Declaration (CN 72083800)",
+      "domain": "MATERIAL_ORIGIN_PROVENANCE",
+      "regulationId": "Regulation (EU) 2026/1384 (candidate — verify exact legal scope)",
+      "articleRef": "Origin & Provenance Verification Placeholder",
+      "publicationDate": "2026-06-01",
+      "applicableDate": "2026-07-01",
+      "cnCodes": ["72083800"],
+      "originRestriction": {
+        "exemptEuFreeCirculation": true,
+        "note": "Requires explicit customs and shipment origin declaration for non-EU imports; does not implement live tariff-quota allocation."
+      },
+      "requiredEvidence": ["ORIGIN_DECLARATION"],
+      "missingEvidenceStatus": "EVIDENCE_REQUESTED",
+      "violationStatus": "REVIEW_REQUIRED",
+      "sourceUrl": "https://eur-lex.europa.eu/eli/reg/2026/1384/oj",
+      "verificationStatus": "UNVERIFIED_DEV_STUB",
+      "notes": "UNVERIFIED DEV STUB: Research team must inspect primary EUR-Lex text for Regulation (EU) 2026/1384 before encoding binding legal scope or effective dates."
+    },
+    {
+      "ruleId": "RULE-EU-MELT-POUR-EVIDENCE-7208",
+      "title": "Lot-Specific Steel Melt-and-Pour Evidence (CN 72083800)",
+      "domain": "STEEL_MELT_AND_POUR",
+      "regulationId": "Council Regulation (EU) No 833/2014",
+      "celexId": "32014R0833",
+      "articleRef": "Article 3g(1)(d) evidentiary requirement (stub)",
+      "publicationDate": "2023-06-23",
+      "applicableDate": "2023-09-30",
+      "cnCodes": ["72083800"],
+      "originRestriction": {
+        "exemptEuFreeCirculation": true,
+        "note": "Lot-level melt-and-pour evidence must match the offered lotId and unexpired supplier certificate even for previously qualified suppliers."
+      },
+      "requiredEvidence": ["MELT_AND_POUR_CERT"],
+      "missingEvidenceStatus": "EVIDENCE_REQUESTED",
+      "violationStatus": "BLOCKED",
+      "sourceUrl": "https://eur-lex.europa.eu/eli/reg/2014/833/oj",
+      "verificationStatus": "UNVERIFIED_DEV_STUB",
+      "notes": "Missing evidence yields EVIDENCE_REQUESTED (never a confirmed violation) and keeps offer non-approvable until valid lot-bound proof is retrieved."
+    },
+    {
+      "ruleId": "RULE-TECH-EN10025-QUAL-7208",
+      "title": "Technical Material Qualification — Hot-Rolled Structural Steel EN 10025 (CN 72083800)",
+      "domain": "TECHNICAL_QUALIFICATION",
+      "regulationId": "EN 10025 / EN 10204 Buyer Technical Qualification Policy",
+      "articleRef": "Grade & Conformance Verification",
+      "publicationDate": "2026-01-01",
+      "applicableDate": "2026-01-01",
+      "cnCodes": ["72083800"],
+      "requiredEvidence": ["TECHNICAL_QUALIFICATION"],
+      "missingEvidenceStatus": "EVIDENCE_REQUESTED",
+      "violationStatus": "REVIEW_REQUIRED",
+      "sourceUrl": "https://eur-lex.europa.eu/eli/reg/2023/956/oj",
+      "verificationStatus": "UNVERIFIED_DEV_STUB",
+      "notes": "Previously valid supplier qualification on SupplierProfile satisfies static technical qualification unless expired; lot-specific legal/origin checks still apply."
+    },
+    {
+      "ruleId": "RULE-DOC-COMPLETENESS-7208",
+      "title": "Required Import Compliance Documentation & Traceability Dossier (CN 72083800)",
+      "domain": "REQUIRED_DOCUMENTATION",
+      "regulationId": "Commission Implementing Regulation (EU) 2026/1963 (candidate — verify exact legal scope)",
+      "articleRef": "Documentation & Traceability Placeholder",
+      "publicationDate": "2026-09-01",
+      "applicableDate": "2026-10-01",
+      "cnCodes": ["72083800"],
+      "originRestriction": {
+        "exemptEuFreeCirculation": true
+      },
+      "requiredEvidence": ["ORIGIN_DECLARATION"],
+      "missingEvidenceStatus": "EVIDENCE_REQUESTED",
+      "violationStatus": "REVIEW_REQUIRED",
+      "sourceUrl": "https://eur-lex.europa.eu/eli/reg_impl/2026/1963/oj",
+      "verificationStatus": "UNVERIFIED_DEV_STUB",
+      "notes": "UNVERIFIED DEV STUB: Research team must inspect primary EUR-Lex text for Commission Implementing Regulation (EU) 2026/1963 before finalizing mandatory rules."
+    },
+    {
+      "ruleId": "RULE-EU-CBAM-2023-956-7208",
+      "title": "EU CBAM Definitive Regime Applicability & Estimated Carbon Cost Treatment (CN 72083800)",
+      "domain": "CBAM_APPLICABILITY",
+      "regulationId": "Regulation (EU) 2023/956 as amended by Regulation (EU) 2025/2083",
+      "celexId": "32023R0956",
+      "articleRef": "Annex I Iron & Steel + Amending Regulation (EU) 2025/2083 (verify cumulative importer threshold)",
+      "annexRef": "Annex I",
+      "publicationDate": "2025-10-17",
+      "applicableDate": "2026-01-01",
+      "cnCodes": ["72083800"],
+      "requiredEvidence": [],
+      "missingEvidenceStatus": "REVIEW_REQUIRED",
+      "violationStatus": "REVIEW_REQUIRED",
+      "sourceUrl": "https://eur-lex.europa.eu/eli/reg/2025/2083/oj",
+      "verificationStatus": "UNVERIFIED_DEV_STUB",
+      "notes": "Reuses existing packages/optimizer/src/cbam.ts rates (EU_FREE_CIRCULATION €0/t, VERIFIED_SIMULATED €25/t, DEFAULT_UNVERIFIED €65/t). Annual CBAM thresholds are evaluated at importer cumulative level, never via individual order splitting."
+    }
+  ]
+}
