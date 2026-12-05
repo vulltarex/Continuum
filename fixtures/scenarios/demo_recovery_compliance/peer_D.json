@@ -1,0 +1,131 @@
+{
+  "_syntheticNotice": "ISOLATED SCENARIO PEER D FIXTURE (demo_recovery_compliance) — Mount ONLY in apps/peers (:4103). Synthetic hackathon data: B1 (€820/t x 200t = €164,000) + D1 (€690/t + €25/t CBAM = €715/t x 300t = €214,500) = €378,500 total landed (0d downtime). Never ship privatePolicy to buyer API or browser.",
+  "scenarioId": "demo_recovery_compliance",
+  "supplierId": "D",
+  "supplierName": "Black Sea Steel Works (Peer D — Previously Qualified Partner)",
+  "port": 4103,
+  "cnCode": "72083800",
+  "lotId": "D-LOT-COMP-2026",
+  "lotMaxT": 300,
+  "cbamEvidenceStatus": "VERIFIED_SIMULATED",
+  "estimatedCbamCentsPerT": 2500,
+  "cbamEvidence": {
+    "origin": "Non-EU Qualified Partner (Lot-specific melt-and-pour & origin evidence not attached to initial quote)",
+    "supplierRegistrationCountry": "RS",
+    "shipmentOriginCountry": "RS",
+    "installationId": "INST-RS-EAF-04-SIM",
+    "reportingPeriod": "2026-Q1..Q4",
+    "productionRoute": "EAF",
+    "note": "Synthetic scenario fixture: previously qualified partner D omits lot-specific melt-and-pour and origin declaration in initial discovery; supplies them only on real A2A compliance.evidence_request."
+  },
+  "routes": [
+    {
+      "routeId": "D1",
+      "label": "Express Danube + Rail Corridor",
+      "etaDay": 5,
+      "minT": 50,
+      "maxT": 300,
+      "stepT": 50,
+      "indicativeDeliveredPriceCentsPerT": 69000,
+      "open": true
+    }
+  ],
+  "commercialTermsText": "Firm partner rate €690/t delivered Day 5 (max 300 t, transport included) with verified simulated EAF emissions (€25/t CBAM). Lot-specific origin and melt-and-pour certificates are issued on A2A compliance request.",
+  "privatePolicy": {
+    "negotiable": false,
+    "firmQuoteReason": "FIRM_QUOTE: Partner contract schedule rate €690/t is firm."
+  },
+  "evidencePolicy": {
+    "defaultDecision": "PROVIDED",
+    "documents": [
+      {
+        "documentId": "doc-D-meltpour-2026",
+        "evidenceType": "MELT_AND_POUR_CERT",
+        "supplierId": "D",
+        "lotId": "D-LOT-COMP-2026",
+        "cnCode": "72083800",
+        "documentRef": "MP-RS-D-LOT-COMP-2026-SYN",
+        "issuer": "Black Sea Steel Works Metallurgical QA (Synthetic)",
+        "issuedAt": "2026-12-03T11:00:00.000Z",
+        "expiresAt": "2027-06-03T11:00:00.000Z",
+        "synthetic": true,
+        "verified": true,
+        "provenanceClaims": {
+          "supplierRegistrationCountry": "RS",
+          "shipmentOriginCountry": "RS",
+          "customsOriginCountry": "RS",
+          "meltAndPourCountry": "RS",
+          "steelInputOriginCountry": "RS",
+          "millName": "Danube-Sava EAF Works",
+          "installationId": "INST-RS-EAF-04-SIM",
+          "reportingPeriod": "2026-Q1..Q4",
+          "productionRoute": "EAF"
+        },
+        "summary": "Synthetic lot-bound melt-and-pour certificate confirming Serbian EAF melt-and-pour and non-restricted steel inputs for D-LOT-COMP-2026."
+      },
+      {
+        "documentId": "doc-D-origin-2026",
+        "evidenceType": "ORIGIN_DECLARATION",
+        "supplierId": "D",
+        "lotId": "D-LOT-COMP-2026",
+        "cnCode": "72083800",
+        "documentRef": "ORIG-RS-D-LOT-COMP-2026-SYN",
+        "issuer": "Black Sea Steel Works Export Compliance (Synthetic)",
+        "issuedAt": "2026-12-03T11:00:00.000Z",
+        "expiresAt": "2027-06-03T11:00:00.000Z",
+        "synthetic": true,
+        "verified": true,
+        "provenanceClaims": {
+          "supplierRegistrationCountry": "RS",
+          "shipmentOriginCountry": "RS",
+          "customsOriginCountry": "RS",
+          "meltAndPourCountry": "RS",
+          "steelInputOriginCountry": "RS"
+        },
+        "summary": "Synthetic non-preferential origin and shipment declaration for D-LOT-COMP-2026."
+      }
+    ],
+    "supplementalDocuments": [
+      {
+        "documentId": "doc-D-mtc-en10204-2026",
+        "evidenceType": "MILL_TEST_CERT_EN10204",
+        "supplierId": "D",
+        "lotId": "D-LOT-COMP-2026",
+        "cnCode": "72083800",
+        "documentRef": "MTC-3.1-RS-D-2026-SYN",
+        "issuer": "Black Sea Steel Works Accredited Lab (Synthetic)",
+        "issuedAt": "2026-12-04T09:00:00.000Z",
+        "expiresAt": "2027-06-04T09:00:00.000Z",
+        "synthetic": true,
+        "verified": true,
+        "provenanceClaims": {
+          "meltAndPourCountry": "RS",
+          "steelInputOriginCountry": "RS",
+          "enStandard": "EN 10025-2 S355J2",
+          "millName": "Danube-Sava EAF Works"
+        },
+        "summary": "Synthetic supplemental EN 10204 3.1 Mill Test Certificate for D-LOT-COMP-2026."
+      },
+      {
+        "documentId": "doc-D-cbam-attest-2026",
+        "evidenceType": "CBAM_INSTALLATION_ATTESTATION",
+        "supplierId": "D",
+        "lotId": "D-LOT-COMP-2026",
+        "cnCode": "72083800",
+        "documentRef": "CBAM-INST-RS-04-2026-SYN",
+        "issuer": "Synthetic Accredited CBAM Verifier",
+        "issuedAt": "2026-12-04T09:00:00.000Z",
+        "expiresAt": "2027-06-04T09:00:00.000Z",
+        "synthetic": true,
+        "verified": true,
+        "provenanceClaims": {
+          "installationId": "INST-RS-EAF-04-SIM",
+          "reportingPeriod": "2026-Q1..Q4",
+          "productionRoute": "EAF"
+        },
+        "summary": "Synthetic CBAM installation emissions attestation for D-LOT-COMP-2026."
+      }
+    ],
+    "note": "Synthetic lot-specific origin, melt-and-pour, EN 10204 3.1, and CBAM attestations available on A2A request."
+  }
+}

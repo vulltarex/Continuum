@@ -1,0 +1,73 @@
+{
+  "_syntheticNotice": "SIMULATED REGULATORY UPDATE REPLAY FIXTURES — Explicitly synthetic mid-flight demonstration updates for Continuum P0 compliance replay. NEVER represent these simulated updates as newly published real EU law.",
+  "schemaVersion": "1.0.0",
+  "updates": [
+    {
+      "updateId": "SIM-UPD-2026-MTC-7208",
+      "simulated": true,
+      "label": "Simulated Replay: Enhanced Lot-Level Mill Test Certificate (EN 10204 3.1) Check for Non-EU CN 72083800",
+      "summary": "Explicitly simulated mid-flight regulatory tightening requiring a lot-bound EN 10204 3.1 Mill Test Certificate alongside melt-and-pour evidence for non-EU CN 72083800 steel imports before human approval.",
+      "regulationId": "SIMULATED REPLAY — Implementing Traceability Update (Modelled on EU 2026/1963 Stub)",
+      "articleRef": "Simulated Article 4(2) — Lot-Level Mill Test Certificate Attestation",
+      "effectiveDate": "2026-12-06",
+      "publishedAt": "2026-12-05T21:00:00.000Z",
+      "sourceUrl": "https://eur-lex.europa.eu/eli/reg_impl/2026/1963/oj",
+      "affectedCnCodes": ["72083800"],
+      "targetSupplierIds": ["C", "D"],
+      "rulePatch": {
+        "ruleId": "RULE-SIM-MTC-EN10204-7208",
+        "title": "Simulated Mid-Flight Replay: Lot-Bound EN 10204 3.1 Mill Test Certificate (CN 72083800)",
+        "domain": "REQUIRED_DOCUMENTATION",
+        "regulationId": "SIMULATED REPLAY — Implementing Traceability Update",
+        "articleRef": "Simulated Article 4(2)",
+        "publicationDate": "2026-12-05",
+        "applicableDate": "2026-12-06",
+        "cnCodes": ["72083800"],
+        "originRestriction": {
+          "exemptEuFreeCirculation": true,
+          "note": "Applies to non-EU imports of CN 72083800; EU free circulation warehouse stock is unaffected."
+        },
+        "requiredEvidence": ["MILL_TEST_CERT_EN10204"],
+        "missingEvidenceStatus": "EVIDENCE_REQUESTED",
+        "violationStatus": "REVIEW_REQUIRED",
+        "sourceUrl": "https://eur-lex.europa.eu/eli/reg_impl/2026/1963/oj",
+        "verificationStatus": "UNVERIFIED_DEV_STUB",
+        "notes": "Explicitly simulated replay rule demonstrating mid-flight approval invalidation, autonomous A2A supplemental evidence retrieval, and decision-set revision."
+      },
+      "invalidationReason": "Simulated regulatory update introduced a new lot-level EN 10204 3.1 Mill Test Certificate requirement for non-EU CN 72083800 offers; prior pending approval revision is invalidated until re-verification completes."
+    },
+    {
+      "updateId": "SIM-UPD-2026-PROVENANCE-REVIEW",
+      "simulated": true,
+      "label": "Simulated Replay: Mandatory Review on Unverified CBAM Default-Value Steel Lots (CN 72083800)",
+      "summary": "Explicitly simulated replay update flagging non-EU offers without verified CBAM installation attestations as requiring supplemental CBAM documentation prior to approval.",
+      "regulationId": "SIMULATED REPLAY — CBAM Verification Notice (Modelled on EU 2023/956 & 2025/2083)",
+      "articleRef": "Simulated Article 8 — Installation Attestation Check",
+      "effectiveDate": "2026-12-06",
+      "publishedAt": "2026-12-05T21:05:00.000Z",
+      "sourceUrl": "https://eur-lex.europa.eu/eli/reg/2025/2083/oj",
+      "affectedCnCodes": ["72083800"],
+      "targetSupplierIds": ["D"],
+      "rulePatch": {
+        "ruleId": "RULE-SIM-CBAM-ATTEST-7208",
+        "title": "Simulated Mid-Flight Replay: CBAM Installation Attestation Check (CN 72083800)",
+        "domain": "CBAM_APPLICABILITY",
+        "regulationId": "SIMULATED REPLAY — CBAM Verification Notice",
+        "articleRef": "Simulated Article 8",
+        "publicationDate": "2026-12-05",
+        "applicableDate": "2026-12-06",
+        "cnCodes": ["72083800"],
+        "originRestriction": {
+          "exemptEuFreeCirculation": true
+        },
+        "requiredEvidence": ["CBAM_INSTALLATION_ATTESTATION"],
+        "missingEvidenceStatus": "EVIDENCE_REQUESTED",
+        "violationStatus": "REVIEW_REQUIRED",
+        "sourceUrl": "https://eur-lex.europa.eu/eli/reg/2025/2083/oj",
+        "verificationStatus": "UNVERIFIED_DEV_STUB",
+        "notes": "Explicitly simulated replay fixture for testing compliance invalidation on targeted supplier lots."
+      },
+      "invalidationReason": "Simulated CBAM installation attestation check invalidated affected pending approval revision."
+    }
+  ]
+}

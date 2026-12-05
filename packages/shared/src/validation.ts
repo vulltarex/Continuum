@@ -1,11 +1,15 @@
 import type {
   CbamEvidenceStatus,
+  ComplianceStatus,
+  DecisionCandidateDto,
   MoneyCents,
+  OfferComplianceSummary,
   OfferConditions,
   OfferConfirmationBinding,
   OfferDto,
   PlanLine,
   SupplierId,
+  WorkflowMode,
 } from './types.js';
 
 /** Frozen V4 single-clock quote TTL: 15 minutes (900,000 ms). */
@@ -537,4 +541,146 @@ export function isConfirmedOfferAllocationValid(
     }
     return false;
   }
+}
+
+export interface ComplianceSnapshotHashInput {
+  catalogVersion: string;
+  complianceByOfferId: Record<string, OfferComplianceSummary>;
+  activeRegulatoryUpdateIds?: string[];
+}
+
+/**
+ * Produces a deterministic, order-independent SHA-256 hex digest binding a decision set
+ * to the exact compliance catalog version, active simulated updates, and per-offer compliance outcomes.
+ * Any compliance status flip or regulatory update replay mutates this hash and invalidates stale approvals.
+ */
+export function computeComplianceSnapshotHash(input: ComplianceSnapshotHashInput): string {
+  const offerIds = Object.keys(input.complianceByOfferId).sort();
+  const canonicalOffers = offerIds.map((offerId) => {
+    const summary = input.complianceByOfferId[offerId]!;
+    const sortedChecks = [...summary.checks]
+      .sort((a, b) => a.ruleId.localeCompare(b.ruleId) || a.domain.localeCompare(b.domain))
+      .map((check) => ({
+        applicableDate: check.applicableDate,
+        domain: check.domain,
+        legalReference: check.legalReference,
+        requiredEvidence: [...check.requiredEvidence].sort(),
+        ruleId: check.ruleId,
+        simulated: check.simulated === true,
+        sourceMode: check.sourceMode,
+        status: check.status,
+        verificationStatus: check.verificationStatus,
+      }));
+
+    return {
+      approvable: summary.approvable,
+      catalogVersion: summary.catalogVersion,
+      checks: sortedChecks,
+      lotId: summary.lotId,
+      missingEvidence: [...summary.missingEvidence].sort(),
+      offerId: summary.offerId,
+      offerRevision: summary.offerRevision,
+      overallStatus: summary.overallStatus,
+      supplierId: summary.supplierId,
+      verificationStatus: summary.verificationStatus,
+    };
+  });
+
+  const sortedUpdateIds = [...new Set(input.activeRegulatoryUpdateIds ?? [])].sort();
+  return sha256Hex(
+    canonicalJsonStringify({
+      activeRegulatoryUpdateIds: sortedUpdateIds,
+      catalogVersion: input.catalogVersion,
+      offers: canonicalOffers,
+    }),
+  );
+}
+
+export interface DecisionCandidateHashInput {
+  decisionSetId: string;
+  candidateId: string;
+  revision: number;
+  mode: WorkflowMode;
+  requestId: string;
+  parentOrderId: string | null;
+  planKey: string;
+  landedCostCents: MoneyCents;
+  offerTermsFingerprint: string;
+  complianceSnapshotHash: string;
+  complianceStatus: ComplianceStatus;
+  lines: PlanLine[];
+}
+
+/**
+ * Computes a deterministic, key-order-independent SHA-256 hex digest binding an executable
+ * decision-set candidate to its exact revision, commercial lines, offer-terms fingerprint,
+ * and compliance snapshot hash. Shared identically between Lane A orchestrator and Lane B HITL transaction.
+ */
+export function computeDecisionCandidateHash(input: DecisionCandidateHashInput): string {
+  const sortedLines = [...input.lines].sort(
+    (a, b) =>
+      a.lineId.localeCompare(b.lineId) ||
+      a.offerId.localeCompare(b.offerId) ||
+      a.routeId.localeCompare(b.routeId),
+  );
+  return sha256Hex(
+    canonicalJsonStringify({
+      candidateId: input.candidateId,
+      complianceSnapshotHash: input.complianceSnapshotHash,
+      complianceStatus: input.complianceStatus,
+      decisionSetId: input.decisionSetId,
+      landedCostCents: input.landedCostCents,
+      lines: sortedLines,
+      mode: input.mode,
+      offerTermsFingerprint: input.offerTermsFingerprint,
+      parentOrderId: input.parentOrderId,
+      planKey: input.planKey,
+      requestId: input.requestId,
+      revision: input.revision,
+    }),
+  );
+}
+
+/**
+ * Validates that every line in a DecisionCandidateDto matches its live CONFIRMED backing offer
+ * across all 10 commercial bindings, matches the candidate's compliance PASS status, and is unexpired.
+ */
+export function validateDecisionCandidateBindings(
+  candidate: DecisionCandidateDto,
+  offersById: ReadonlyMap<string, OfferDto>,
+  nowMs: number = Date.now(),
+): OfferConfirmationBinding[] {
+  if (!candidate.executable) {
+    throw new Error(
+      `CANDIDATE_NOT_EXECUTABLE: candidate "${candidate.candidateId}" (${candidate.planKey}) is not marked executable`,
+    );
+  }
+  if (candidate.complianceStatus !== 'PASS') {
+    throw new Error(
+      `COMPLIANCE_BLOCKED: candidate "${candidate.candidateId}" (${candidate.planKey}) has compliance status "${candidate.complianceStatus}"`,
+    );
+  }
+  assertOfferNotExpired(candidate.expiresAt, nowMs);
+
+  const bindings: OfferConfirmationBinding[] = [];
+  const boundOffers: OfferDto[] = [];
+  for (const line of candidate.plan.lines) {
+    const offer = offersById.get(line.offerId);
+    if (!offer) {
+      throw new Error(
+        `OFFER_NOT_FOUND: backing offer "${line.offerId}" missing for candidate "${candidate.candidateId}"`,
+      );
+    }
+    bindings.push(assertPlanLineMatchesConfirmedOffer(offer, line, nowMs));
+    boundOffers.push(offer);
+  }
+
+  const liveFingerprint = computeOfferTermsFingerprint(boundOffers);
+  if (liveFingerprint !== candidate.offerTermsFingerprint) {
+    throw new Error(
+      `OFFER_TERMS_CHANGED: candidate "${candidate.candidateId}" offer-terms fingerprint no longer matches live offers`,
+    );
+  }
+
+  return bindings;
 }

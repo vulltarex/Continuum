@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { MoneyCents, OfferDto, RequestConfig, SupplierId } from './types.js';
+import type { EvidenceType, MoneyCents, OfferDto, RequestConfig, SupplierId } from './types.js';
 import { parseExpiryTimestampMs } from './validation.js';
 
 const SAFE_ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -185,10 +185,95 @@ export const QuoteResponsePayloadSchema = z
   })
   .strict();
 
+export const EvidenceTypeSchema = z.enum([
+  'MILL_TEST_CERT_EN10204',
+  'MELT_AND_POUR_CERT',
+  'ORIGIN_DECLARATION',
+  'CBAM_INSTALLATION_ATTESTATION',
+  'TECHNICAL_QUALIFICATION',
+]);
+
+const COUNTRY_CODE_REGEX = /^[A-Z]{2,3}(?:-[A-Z0-9]{1,8})?$/;
+
+export const EvidenceDocumentWireSchema = z
+  .object({
+    documentId: z.string().regex(SAFE_ID_REGEX),
+    evidenceType: EvidenceTypeSchema,
+    supplierId: z.enum(['B', 'C', 'D']),
+    offerId: z.string().regex(SAFE_ID_REGEX).optional(),
+    offerRevision: z.number().int().positive().optional(),
+    lotId: z.string().regex(SAFE_ID_REGEX),
+    cnCode: z.string().regex(CN_CODE_REGEX).optional(),
+    documentRef: z.string().min(1).max(160),
+    issuer: z.string().min(1).max(200),
+    issuedAt: StrictIsoTimestampSchema,
+    expiresAt: StrictIsoTimestampSchema.nullable().optional(),
+    synthetic: z.boolean(),
+    verified: z.boolean().optional(),
+    provenanceClaims: z
+      .object({
+        supplierRegistrationCountry: z.string().regex(COUNTRY_CODE_REGEX).optional(),
+        shipmentOriginCountry: z.string().regex(COUNTRY_CODE_REGEX).optional(),
+        customsOriginCountry: z.string().regex(COUNTRY_CODE_REGEX).optional(),
+        meltAndPourCountry: z.string().regex(COUNTRY_CODE_REGEX).optional(),
+        steelInputOriginCountry: z.string().regex(COUNTRY_CODE_REGEX).optional(),
+        enStandard: z.string().min(1).max(120).optional(),
+        millName: z.string().min(1).max(160).optional(),
+        installationId: z.string().regex(SAFE_ID_REGEX).optional(),
+        reportingPeriod: z.string().min(1).max(64).optional(),
+        productionRoute: z.string().min(1).max(64).optional(),
+      })
+      .strict()
+      .optional(),
+    summary: z.string().max(400).optional(),
+  })
+  .strict();
+
+/**
+ * Outbound A2A v1.0 compliance evidence request.
+ * Bound strictly to server-owned identifiers and typed EvidenceType enums —
+ * zero arbitrary LLM prose, budget, downtime, or competitor references.
+ */
+export const ComplianceEvidenceRequestPayloadSchema = z
+  .object({
+    type: z.literal('compliance.evidence_request'),
+    commandId: z.string().regex(SAFE_ID_REGEX),
+    rfqId: z.string().regex(SAFE_ID_REGEX),
+    offerId: z.string().regex(SAFE_ID_REGEX),
+    offerRevision: z.number().int().positive(),
+    lotId: z.string().regex(SAFE_ID_REGEX),
+    cnCode: z.string().regex(CN_CODE_REGEX),
+    requestedEvidenceTypes: z.array(EvidenceTypeSchema).min(1).max(5),
+    nonBinding: z.literal(true),
+  })
+  .strict();
+
+/**
+ * Inbound A2A v1.0 compliance evidence response from a supplier peer.
+ * Treated strictly as untrusted supplier input until deterministically validated.
+ */
+export const ComplianceEvidenceResponsePayloadSchema = z
+  .object({
+    type: z.literal('compliance.evidence_response'),
+    commandId: z.string().regex(SAFE_ID_REGEX),
+    rfqId: z.string().regex(SAFE_ID_REGEX),
+    supplierId: z.enum(['B', 'C', 'D']),
+    offerId: z.string().regex(SAFE_ID_REGEX),
+    offerRevision: z.number().int().positive(),
+    lotId: z.string().regex(SAFE_ID_REGEX),
+    decision: z.enum(['PROVIDED', 'PARTIAL', 'UNAVAILABLE', 'REFUSED']),
+    evidenceBundle: z.array(EvidenceDocumentWireSchema).max(10),
+    issuedAt: StrictIsoTimestampSchema,
+    expiresAt: StrictIsoTimestampSchema.nullable().optional(),
+    note: z.string().max(500).optional(),
+  })
+  .strict();
+
 export const OutboundA2aPayloadSchema = z.discriminatedUnion('type', [
   RfqDiscoveryPayloadSchema,
   QuoteCounterofferPayloadSchema,
   QuoteConfirmPayloadSchema,
+  ComplianceEvidenceRequestPayloadSchema,
 ]);
 
 export type StructuredCommercialConditions = z.infer<typeof StructuredCommercialConditionsSchema>;
@@ -199,6 +284,8 @@ export type InboundDiscoveryResponse = z.infer<typeof InboundDiscoveryResponseSc
 export type CounterofferInput = z.infer<typeof QuoteCounterofferPayloadSchema>;
 export type ConfirmOfferInput = z.infer<typeof QuoteConfirmPayloadSchema>;
 export type PeerQuoteResponse = z.infer<typeof QuoteResponsePayloadSchema>;
+export type ComplianceEvidenceRequestInput = z.infer<typeof ComplianceEvidenceRequestPayloadSchema>;
+export type PeerComplianceEvidenceResponse = z.infer<typeof ComplianceEvidenceResponsePayloadSchema>;
 export type OutboundA2aPayload = z.infer<typeof OutboundA2aPayloadSchema>;
 
 /**
@@ -243,6 +330,20 @@ export interface GatewayConfirmCommand {
   internalRationale?: string;
 }
 
+/**
+ * Server-trusted compliance evidence request command.
+ * PolicyGateway resolves supplierId, rfqId, offerRevision, lotId, and sourcePeerUrl
+ * strictly from TrustedOfferRegistry using (runId, offerId).
+ */
+export interface GatewayEvidenceRequestCommand {
+  runId: string;
+  offerId: string;
+  cnCode: string;
+  requestedEvidenceTypes: EvidenceType[];
+  /** Stored ONLY in internal audit data; NEVER transmitted over A2A. */
+  internalRationale?: string;
+}
+
 export interface PeerDiscoveryError {
   supplierId: SupplierId;
   peerUrl: string;
@@ -263,6 +364,11 @@ export interface CounterofferRequest extends CounterofferInput {
 
 /** Internal gateway request allowing agents to record internal confirmation rationale without transmitting it over A2A. */
 export interface ConfirmOfferRequest extends ConfirmOfferInput {
+  internalRationale?: string;
+}
+
+/** Internal gateway request allowing ComplianceAgent to record internal rationale without transmitting it over A2A. */
+export interface ComplianceEvidenceRequest extends ComplianceEvidenceRequestInput {
   internalRationale?: string;
 }
 
@@ -395,4 +501,27 @@ export function buildOutboundConfirmPayload(input: ConfirmOfferRequest): Confirm
     candidate.proposedConditions = conditions;
   }
   return assertNoOutboundPolicyLeak(candidate) as ConfirmOfferInput;
+}
+
+/**
+ * Allowlist builder for outbound compliance.evidence_request payloads.
+ * Strips internalRationale and any unallowlisted fields, deduplicates requestedEvidenceTypes,
+ * and enforces strict schema + outbound anti-leak validation.
+ */
+export function buildOutboundEvidenceRequestPayload(
+  input: ComplianceEvidenceRequest,
+): ComplianceEvidenceRequestInput {
+  const uniqueEvidenceTypes = [...new Set(input.requestedEvidenceTypes)];
+  const candidate: ComplianceEvidenceRequestInput = {
+    type: 'compliance.evidence_request',
+    commandId: input.commandId,
+    rfqId: input.rfqId,
+    offerId: input.offerId,
+    offerRevision: input.offerRevision,
+    lotId: input.lotId,
+    cnCode: input.cnCode,
+    requestedEvidenceTypes: uniqueEvidenceTypes,
+    nonBinding: true,
+  };
+  return assertNoOutboundPolicyLeak(candidate) as ComplianceEvidenceRequestInput;
 }

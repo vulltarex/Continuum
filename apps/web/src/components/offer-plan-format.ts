@@ -76,6 +76,11 @@ export const OFFER_REASON_LABELS: Record<OfferEligibilityReasonCode, string> = {
   HIGH_CBAM_DEFAULT_MARKUP: 'High estimated CBAM (default values, no verified evidence)',
   UNSUPPORTED_CN_CODE: 'Material not supported',
   OVER_BUDGET_IN_COMBINATIONS: 'Every combination using it exceeds the budget',
+  COMPLIANCE_BLOCKED: 'Blocked by a mandatory trade or origin restriction',
+  COMPLIANCE_EVIDENCE_REQUIRED: 'Missing required compliance or provenance evidence',
+  COMPLIANCE_UNRESOLVED: 'Compliance evidence could not be verified',
+  COMPLIANCE_REVIEW_REQUIRED: 'Requires compliance review before approval',
+  COMPLIANCE_STALE: 'Compliance evaluation is stale after a regulatory update',
 };
 
 export const PLAN_REASON_LABELS: Record<PlanReasonCode, string> = {
@@ -92,6 +97,9 @@ export const PLAN_REASON_LABELS: Record<PlanReasonCode, string> = {
   HIGHER_ECONOMIC_COST: 'Higher total economic cost than the selected plan',
   BENCHMARK_BASELINE: 'Manual benchmark used as the baseline',
   NEGOTIATED_DISCOUNT_APPLIED: 'Includes a negotiated supplier discount',
+  TRUSTED_SUPPLIER_PREFERENCE: 'Matches buyer favorite or previously qualified supplier preference',
+  FASTEST_RECOVERY: 'Fastest production recovery option',
+  LOWEST_PURCHASE_COST: 'Lowest commercial purchase cost among eligible plans',
 };
 
 const CONDITION_LABELS: Record<keyof OfferConditions, (v: unknown) => string> = {
