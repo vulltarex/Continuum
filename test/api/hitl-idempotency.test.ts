@@ -2,6 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { computeOfferTermsFingerprint, type EvaluatedPlan } from '@carbonclear/shared';
 import { openDatabase } from '../../apps/api/src/db/connection.js';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { HttpAgent } from '@ag-ui/client';
+import { createApiApp } from '../../apps/api/src/index.js';
+import { createMockRecoveryWorkflow } from '../../apps/api/src/routes/mock-ports.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -635,7 +640,61 @@ describe('SQLite 6-Table Ledger, RBAC, Expiry & Cross-Run HITL Idempotency (Clau
     ).toThrow(/INVALID_EXPIRY_TIMESTAMP/);
   });
 
-  it.todo('streams AG-UI 1.0 RUN_STARTED -> STATE_SNAPSHOT -> RUN_FINISHED(interrupt) -> resume');
+  it('streams AG-UI 1.0 RUN_STARTED -> STATE_SNAPSHOT -> RUN_FINISHED(interrupt) -> resume', async () => {
+    // Full transport coverage lives in test/api/agui-stream.test.ts; this proves the HITL ledger end-to-end over SSE.
+    const db = openDatabase(':memory:');
+    seedRecoveryBaseline(db);
+    const repository = createRepository(db);
+    const app = createApiApp({
+      db,
+      repository,
+      workflow: createMockRecoveryWorkflow({ persistence: repository }),
+      workflowProvider: 'mock',
+      llmMode: 'REPLAY',
+      assistant: null,
+      peerUrls: { B: 'http://127.0.0.1:9', C: 'http://127.0.0.1:9', D: 'http://127.0.0.1:9' },
+      fetchImpl: async () => {
+        throw new Error('offline');
+      },
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/ag-ui/run`;
+    try {
+      const types: string[] = [];
+      let pending: { id: string; planId?: string; revision?: number; planHash?: string } | null = null;
+      const agent = new HttpAgent({ url, threadId: 'thread-sse', headers: { Accept: 'text/event-stream' } });
+      await agent.runAgent(
+        { runId: 'run-sse-1', forwardedProps: { rawNotice: 'PO #1042 oprit. REL-UA-1042-SIGNED', actorRole: 'Achizitor' } },
+        {
+          onEvent: ({ event }) => {
+            types.push(event.type);
+            const outcome = (event as { outcome?: { type: string; interrupts: Array<{ metadata: { carbonclear: typeof pending } }> } }).outcome;
+            if (event.type === 'RUN_FINISHED' && outcome?.type === 'interrupt') pending = outcome.interrupts[0]!.metadata.carbonclear;
+          },
+        },
+      );
+      expect(types[0]).toBe('RUN_STARTED');
+      expect(types).toContain('STATE_SNAPSHOT');
+      expect(types.at(-1)).toBe('RUN_FINISHED');
+      expect(pending).not.toBeNull();
+
+      const p = pending as unknown as { id: string; planId: string; revision: number; planHash: string };
+      const resume = new HttpAgent({ url, threadId: 'thread-sse', headers: { Accept: 'text/event-stream' } });
+      await resume.runAgent({
+        runId: 'run-sse-2',
+        resume: [{
+          interruptId: p.id,
+          status: 'resolved',
+          payload: { decision: 'APPROVED', idempotencyKey: 'idem-sse', actorId: 'cfo-sse', actorRole: 'Aprobator financiar', expectedRevision: p.revision, expectedPlanHash: p.planHash },
+        }],
+      });
+      const { n } = db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'CREATED_LOCAL'`).get() as { n: number };
+      expect(n).toBe(2);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });
 
 describe('Idempotent startup seed, demo reset & SOURCING request guard (Claude 1 Pro)', () => {
