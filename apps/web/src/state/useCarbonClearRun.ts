@@ -58,6 +58,8 @@ export interface UseCarbonClearRunExtras {
   setActorRole: (role: DemoRole) => void;
   runError: RunError | null;
   startNewThread: () => void;
+  /** Re-opens an existing thread (e.g. returning from sourcing to the PO #1042 recovery run). */
+  switchThread: (threadId: string) => void;
   simulateQuoteExpiry: () => Promise<void>;
   resetDemo: () => Promise<void>;
   setScenario: (patch: { budgetCents?: number; peerBMaxT?: number | null }) => Promise<void>;
@@ -321,6 +323,12 @@ export function useCarbonClearRun(): UseCarbonClearRun {
     setThreadId(newId('thread'));
   }, []);
 
+  const switchThread = useCallback((target: string) => {
+    if (!target || streamingRef.current) return;
+    setView({ state: null, pendingInterrupt: null, runError: null });
+    setThreadId(target);
+  }, []);
+
   const simulateQuoteExpiry = useCallback(async () => {
     const result = await postJson<{ state: CarbonClearUiState }>('/api/dev/expire-offers', { threadId });
     setView((v) => ({ ...v, state: result.state, pendingInterrupt: result.state.pendingInterrupt }));
@@ -355,6 +363,7 @@ export function useCarbonClearRun(): UseCarbonClearRun {
     setActorRole,
     runError,
     startNewThread,
+    switchThread,
     simulateQuoteExpiry,
     resetDemo,
     setScenario,
