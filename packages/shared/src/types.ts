@@ -1,6 +1,8 @@
 /** All monetary values across CarbonClear V4 are integer EUR cents. */
 export type MoneyCents = number;
 
+export type WorkflowMode = 'RECOVERY' | 'SOURCING';
+
 export type SupplierId = 'B' | 'C' | 'D';
 export type DemoRole = 'Achizitor' | 'Aprobator financiar';
 
@@ -99,7 +101,7 @@ export interface OfferConditions {
 }
 
 /**
- * Explicit binding for a confirmed supplier allocation.
+ * Explicit binding for a confirmed supplier allocation across all 10 commercial terms.
  * Indicative availability (minT..maxT) MUST NEVER be treated as a confirmed allocation.
  */
 export interface OfferConfirmationBinding {
@@ -109,8 +111,50 @@ export interface OfferConfirmationBinding {
   routeId: string;
   confirmedQtyT: number;
   confirmedPriceCentsPerT: MoneyCents;
+  estimatedCbamCentsPerT: MoneyCents;
+  etaDay: number;
   conditions: OfferConditions;
   expiresAt: string;
+  cbamEvidenceStatus?: CbamEvidenceStatus;
+}
+
+/**
+ * Factual origin, CBAM evidence, and pricing-basis metadata derived solely from supplier responses.
+ * Never fabricate missing country, mill, or separate freight figures.
+ */
+export interface OfferOriginMetadata {
+  supplierName: string;
+  country?: string;
+  routeLabel?: string;
+  originSummary: string;
+  productionRoute?: string;
+  installationId?: string;
+  reportingPeriod?: string;
+  priceIncludesTransport: boolean;
+  independentTransportCentsPerT?: MoneyCents | null;
+  pricingBasisLabel: string;
+}
+
+export type OfferNegotiationEventType =
+  | 'INDICATIVE_QUOTE'
+  | 'COUNTEROFFER_SENT'
+  | 'COUNTER_RECEIVED'
+  | 'FIRM_QUOTE'
+  | 'CONFIRM_REQUESTED'
+  | 'CONFIRMED'
+  | 'REJECTED'
+  | 'EXPIRED';
+
+export interface OfferNegotiationEvent {
+  timestamp: string;
+  revision: number;
+  eventType: OfferNegotiationEventType;
+  actor: 'buyer' | 'peer' | 'system';
+  routeId: string;
+  qtyT?: number;
+  deliveredPriceCentsPerT: MoneyCents;
+  conditions?: OfferConditions;
+  note?: string;
 }
 
 export interface OfferDto {
@@ -118,9 +162,11 @@ export interface OfferDto {
   runId: string;
   rfqId: string;
   supplierId: SupplierId;
+  supplierName?: string;
   lotId: string;
   lotMaxT: number;
   routeId: string;
+  routeLabel?: string;
   revision: number;
   minT: number;
   maxT: number;
@@ -135,6 +181,9 @@ export interface OfferDto {
   cbamEvidence: Record<string, unknown>;
   commercialTermsText: string;
   conditions: OfferConditions;
+  priceIncludesTransport?: boolean;
+  originMetadata?: OfferOriginMetadata;
+  negotiationHistory?: OfferNegotiationEvent[];
   status: OfferStatus;
   issuedAt: string;
   expiresAt: string;
@@ -164,11 +213,87 @@ export interface PlanLine {
   lineExCbamCents: MoneyCents;
   lineCbamCents: MoneyCents;
   lineLandedCents: MoneyCents;
+  cbamEvidenceStatus?: CbamEvidenceStatus;
+  conditions?: OfferConditions;
+  /** Null ONLY for A_MANUAL benchmark lines; required non-null ISO-8601 string for supplier lines at HITL commit. */
+  expiresAt?: string | null;
+  confirmed?: boolean;
+  confirmedQtyT?: number | null;
+}
+
+export type PlanReasonCode =
+  | 'SELECTED_OPTIMAL_CONTINUITY'
+  | 'SELECTED_DOWNTIME_FALLBACK'
+  | 'ZERO_DOWNTIME'
+  | 'WITHIN_BUDGET'
+  | 'OVER_BUDGET'
+  | 'OVER_BUDGET_AFTER_CBAM'
+  | 'CBAM_RANK_FLIP'
+  | 'HAS_DOWNTIME'
+  | 'UNCONFIRMED_INDICATIVE'
+  | 'LOWER_ECONOMIC_COST'
+  | 'HIGHER_ECONOMIC_COST'
+  | 'BENCHMARK_BASELINE'
+  | 'NEGOTIATED_DISCOUNT_APPLIED';
+
+export type OfferEligibilityReasonCode =
+  | 'ELIGIBLE'
+  | 'CONFIRMED_ALLOCATION'
+  | 'INDICATIVE_ONLY'
+  | 'SUPERSEDED_REVISION'
+  | 'EXPIRED'
+  | 'REJECTED'
+  | 'EXCEEDS_DEADLINE'
+  | 'SHARED_LOT_CONSTRAINT'
+  | 'REQUIRES_FULL_LOT'
+  | 'INSUFFICIENT_CAPACITY'
+  | 'HIGH_CBAM_DEFAULT_MARKUP'
+  | 'UNSUPPORTED_CN_CODE'
+  | 'OVER_BUDGET_IN_COMBINATIONS';
+
+export interface OfferEvaluation {
+  offerId: string;
+  supplierId: SupplierId;
+  supplierName?: string;
+  routeId: string;
+  routeLabel?: string;
+  revision: number;
+  status: OfferStatus;
+  eligible: boolean;
+  usedInRecommendedPlan: boolean;
+  landedUnitCostCentsPerT: MoneyCents;
+  reasonCodes: OfferEligibilityReasonCode[];
+  explanation: string;
+}
+
+export interface CbamComparisonSummary {
+  cheapestExCbamPlanKey: string | null;
+  cheapestExCbamExCbamCents: MoneyCents | null;
+  cheapestExCbamLandedCents: MoneyCents | null;
+  recommendedPlanKey: string | null;
+  recommendedExCbamCents: MoneyCents | null;
+  recommendedLandedCents: MoneyCents | null;
+  cbamFlipDetected: boolean;
+  cbamDeltaCents: MoneyCents | null;
+  summary: string;
+}
+
+export interface MaterialCatalogItem {
+  cnCode: string;
+  materialSpec: string;
+  category: string;
+  supported: boolean;
+  unsupportedReason?: string;
+  defaultUnit: 't';
+  defaultLotStepT: number;
+  defaultRequiredQtyT?: number;
+  defaultBudgetCents?: MoneyCents;
 }
 
 export interface EvaluatedPlan {
   planKey: string;
   label: string;
+  mode?: WorkflowMode;
   isBenchmark: boolean;
   lines: PlanLine[];
   exCbamCents: MoneyCents;
@@ -178,24 +303,31 @@ export interface EvaluatedPlan {
   downtimeDayIndices: number[];
   downtimeCostCents: MoneyCents;
   economicCostCents: MoneyCents;
-  netBenefitVsBenchmarkCents: MoneyCents;
+  netBenefitVsBenchmarkCents: MoneyCents | null;
+  budgetHeadroomCents?: MoneyCents;
   minPreArrivalBufferT: number;
   withinBudget: boolean;
   continuity: boolean;
   confirmed: boolean;
   verdictTag: string;
+  reasonCodes?: PlanReasonCode[];
+  explanationSummary?: string;
   dailyTimeline: DailyStockPoint[];
 }
 
 export interface OptimizerResult {
-  benchmarkA: EvaluatedPlan;
+  mode?: WorkflowMode;
+  benchmarkA: EvaluatedPlan | null;
   allPlans: EvaluatedPlan[];
   recommendedPlan: EvaluatedPlan | null;
+  offerEvaluations?: OfferEvaluation[];
+  cbamComparison?: CbamComparisonSummary | null;
   diagnosticCode:
     | 'OPTIMAL_CONTINUITY'
     | 'NO_CONTINUITY_PLAN_WITHIN_BUDGET'
     | 'DOWNTIME_FALLBACK_ONLY'
-    | 'NO_FEASIBLE_PLAN';
+    | 'NO_FEASIBLE_PLAN'
+    | 'UNSUPPORTED_MATERIAL';
 }
 
 export interface BargainTarget {

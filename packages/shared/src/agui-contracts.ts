@@ -1,13 +1,16 @@
 import type {
+  CbamComparisonSummary,
   DemoRole,
   DiagnosisOutcome,
   EvaluatedPlan,
   MoneyCents,
   OfferDto,
+  OfferEvaluation,
   OrderDto,
   RecoveryWorkflowState,
   RedactedA2aAuditEntry,
   RequestConfig,
+  WorkflowMode,
 } from './types.js';
 
 export interface PendingInterruptDto {
@@ -36,6 +39,7 @@ export interface AgentTimelineItem {
 export interface CarbonClearUiState {
   syntheticDataBanner: string;
   llmMode: 'LIVE' | 'REPLAY';
+  workflowMode?: WorkflowMode;
   threadId: string;
   runId: string | null;
   planId: string | null;
@@ -44,15 +48,18 @@ export interface CarbonClearUiState {
   workflowState: RecoveryWorkflowState;
   activeRole: DemoRole;
   request: RequestConfig;
-  initialOrder: OrderDto;
+  initialOrder: OrderDto | null;
   createdLocalOrders: OrderDto[];
   diagnosis: DiagnosisOutcome | null;
   offers: OfferDto[];
+  offerEvaluations?: OfferEvaluation[];
   benchmarkA: EvaluatedPlan | null;
   evaluatedPlans: EvaluatedPlan[];
   winningPlan: EvaluatedPlan | null;
+  cbamComparison?: CbamComparisonSummary | null;
+  noFeasibleReason?: string | null;
   negotiatedSavingsCents: MoneyCents;
-  netEconomicBenefitVsACents: MoneyCents;
+  netEconomicBenefitVsACents: MoneyCents | null;
   expiresAt: string | null;
   pendingInterrupt: PendingInterruptDto | null;
   timeline: AgentTimelineItem[];
@@ -73,4 +80,33 @@ export interface ClarificationResumePayload {
   clarificationText: string;
   confirmedReleasedQtyT: number;
   releaseReference: string;
+}
+
+export interface AssistantMessageTurn {
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp?: string;
+}
+
+export interface AssistantAskRequest {
+  threadId: string;
+  question: string;
+  history?: AssistantMessageTurn[];
+  focusedOfferId?: string | null;
+  focusedPlanKey?: string | null;
+}
+
+export interface AssistantCitation {
+  kind: 'order' | 'offer' | 'plan' | 'audit' | 'request';
+  id: string;
+  label: string;
+}
+
+export interface AssistantAskResponse {
+  answer: string;
+  citations: AssistantCitation[];
+  readOnly: true;
+  mode: 'LIVE' | 'REPLAY' | 'DEGRADED_FALLBACK';
+  generatedAt: string;
+  unavailableFacts?: string[];
 }

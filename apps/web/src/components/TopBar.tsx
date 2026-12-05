@@ -11,7 +11,9 @@ export function TopBar({ state }: { state: CarbonClearUiState | null }) {
         </span>
       </div>
       <div className="text-xs text-slate-300">
-        {state ? `${state.initialOrder.orderCode} · ${state.workflowState}` : 'PO-1042 · Ready'}
+        {state
+          ? `${state.initialOrder?.orderCode ?? `CN ${state.request.cnCode}`} · ${state.workflowState}`
+          : 'PO-1042 · Ready'}
       </div>
     </header>
   );

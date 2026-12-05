@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { MoneyCents, OfferDto, RequestConfig, SupplierId } from './types.js';
 import { parseExpiryTimestampMs } from './validation.js';
 
 const SAFE_ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -66,12 +67,14 @@ export const QuoteOptionSchema = z
     offerId: z.string().regex(SAFE_ID_REGEX),
     offerRevision: z.number().int().positive(),
     routeId: z.string().regex(ROUTE_ID_REGEX),
+    routeLabel: z.string().min(1).max(160).optional(),
     etaDay: z.number().int().min(0),
     minT: z.number().int().positive(),
     maxT: z.number().int().positive(),
     stepT: z.number().int().positive(),
     deliveredPriceCentsPerT: z.number().int().positive(),
     estimatedCbamCentsPerT: z.number().int().min(0),
+    priceIncludesTransport: z.boolean().optional(),
     cbamEvidenceStatus: z.enum([
       'EU_FREE_CIRCULATION',
       'VERIFIED_SIMULATED',
@@ -87,6 +90,7 @@ export const QuoteIndicativePayloadSchema = z
     commandId: z.string().regex(SAFE_ID_REGEX),
     rfqId: z.string().regex(SAFE_ID_REGEX),
     supplierId: z.enum(['B', 'C', 'D']),
+    supplierName: z.string().min(1).max(160).optional(),
     lotId: z.string().regex(SAFE_ID_REGEX),
     lotMaxT: z.number().int().positive(),
     options: z.array(QuoteOptionSchema).min(1),
@@ -94,6 +98,24 @@ export const QuoteIndicativePayloadSchema = z
     expiresAt: StrictIsoTimestampSchema,
   })
   .strict();
+
+export const QuoteNoOfferPayloadSchema = z
+  .object({
+    type: z.literal('quote.no_offer'),
+    commandId: z.string().regex(SAFE_ID_REGEX),
+    rfqId: z.string().regex(SAFE_ID_REGEX),
+    supplierId: z.enum(['B', 'C', 'D']),
+    supplierName: z.string().min(1).max(160).optional(),
+    reasonCode: z.enum(['UNSUPPORTED_CN_CODE', 'INSUFFICIENT_CAPACITY', 'NO_OPEN_ROUTES']),
+    reasonText: z.string().max(400).optional(),
+    supportedCnCodes: z.array(z.string().regex(CN_CODE_REGEX)),
+  })
+  .strict();
+
+export const InboundDiscoveryResponseSchema = z.discriminatedUnion('type', [
+  QuoteIndicativePayloadSchema,
+  QuoteNoOfferPayloadSchema,
+]);
 
 /**
  * Outbound counteroffer wire payload.
@@ -145,6 +167,7 @@ export const QuoteResponsePayloadSchema = z
     routeId: z.string().regex(ROUTE_ID_REGEX),
     decision: z.enum(['CONFIRMED', 'COUNTER', 'REJECTED', 'FIRM_QUOTE']),
     qtyT: z.number().int().positive(),
+    etaDay: z.number().int().min(0),
     deliveredPriceCentsPerT: z.number().int().positive(),
     estimatedCbamCentsPerT: z.number().int().min(0),
     conditions: z
@@ -171,10 +194,67 @@ export const OutboundA2aPayloadSchema = z.discriminatedUnion('type', [
 export type StructuredCommercialConditions = z.infer<typeof StructuredCommercialConditionsSchema>;
 export type RfqDiscoveryInput = z.infer<typeof RfqDiscoveryPayloadSchema>;
 export type QuoteIndicativePayload = z.infer<typeof QuoteIndicativePayloadSchema>;
+export type QuoteNoOfferPayload = z.infer<typeof QuoteNoOfferPayloadSchema>;
+export type InboundDiscoveryResponse = z.infer<typeof InboundDiscoveryResponseSchema>;
 export type CounterofferInput = z.infer<typeof QuoteCounterofferPayloadSchema>;
 export type ConfirmOfferInput = z.infer<typeof QuoteConfirmPayloadSchema>;
 export type PeerQuoteResponse = z.infer<typeof QuoteResponsePayloadSchema>;
 export type OutboundA2aPayload = z.infer<typeof OutboundA2aPayloadSchema>;
+
+/**
+ * Server-trusted discovery request.
+ * PolicyGateway derives cnCode, materialSpec, destinationRegion, deliveryWindow, rfqId, and commandId
+ * strictly from server-owned RequestConfig — never from arbitrary LLM strings.
+ */
+export interface TrustedDiscoveryRequest {
+  runId: string;
+  request: RequestConfig;
+  qtyT?: number;
+  rfqId?: string;
+}
+
+/**
+ * Server-trusted counteroffer command.
+ * PolicyGateway resolves supplierId, rfqId, offerRevision, routeId, and sourcePeerUrl
+ * strictly from TrustedOfferRegistry using (runId, offerId).
+ */
+export interface GatewayCounterofferCommand {
+  runId: string;
+  offerId: string;
+  requestedQtyT: number;
+  proposedDeliveredPriceCentsPerT: MoneyCents;
+  proposedConditions: StructuredCommercialConditions;
+  /** Stored ONLY in internal audit data; NEVER transmitted over A2A. */
+  internalRationale?: string;
+}
+
+/**
+ * Server-trusted firm confirmation command.
+ * PolicyGateway resolves supplierId, rfqId, offerRevision, routeId, and sourcePeerUrl
+ * strictly from TrustedOfferRegistry using (runId, offerId).
+ */
+export interface GatewayConfirmCommand {
+  runId: string;
+  offerId: string;
+  qtyT: number;
+  expectedPriceCentsPerT: MoneyCents;
+  proposedConditions?: StructuredCommercialConditions;
+  /** Stored ONLY in internal audit data; NEVER transmitted over A2A. */
+  internalRationale?: string;
+}
+
+export interface PeerDiscoveryError {
+  supplierId: SupplierId;
+  peerUrl: string;
+  error: string;
+}
+
+export interface DiscoveryOutcome {
+  rfqId: string;
+  offers: OfferDto[];
+  noOfferResponses: QuoteNoOfferPayload[];
+  errors: PeerDiscoveryError[];
+}
 
 /** Internal gateway request allowing agents to record internal reasoning without transmitting it over A2A. */
 export interface CounterofferRequest extends CounterofferInput {
