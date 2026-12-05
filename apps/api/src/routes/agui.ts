@@ -47,6 +47,9 @@ const ForwardedPropsSchema = z
     actorRole: DemoRoleSchema.optional(),
     actorId: z.string().min(1).max(120).optional(),
     rawNotice: z.string().min(1).max(4000).optional(),
+    favoriteSupplierIds: z.array(z.enum(['B', 'C', 'D'])).max(3).optional(),
+    trustedOnly: z.boolean().optional(),
+    scenarioId: z.enum(['v4_frozen', 'demo_recovery_compliance', 'demo_restricted_origin']).optional(),
   })
   .passthrough();
 
@@ -58,7 +61,19 @@ const HitlResumeSchema = z.object({
   expectedRevision: z.number().int().positive(),
   expectedPlanHash: z.string().min(1),
   reason: z.string().max(1000).optional(),
+  decisionSetId: z.string().min(1).max(200).optional(),
+  selectedCandidateId: z.string().min(1).max(200).optional(),
+  expectedComplianceSnapshotHash: z.string().min(1).max(200).optional(),
 });
+
+/** Decision-set binding fields forwarded verbatim into the HITL transaction (only when present). */
+function candidateBinding(payload: z.infer<typeof HitlResumeSchema>) {
+  return {
+    ...(payload.decisionSetId ? { decisionSetId: payload.decisionSetId } : {}),
+    ...(payload.selectedCandidateId ? { selectedCandidateId: payload.selectedCandidateId } : {}),
+    ...(payload.expectedComplianceSnapshotHash ? { expectedComplianceSnapshotHash: payload.expectedComplianceSnapshotHash } : {}),
+  };
+}
 
 const ClarificationResumeSchema = z.object({
   clarificationText: z.string().min(1).max(4000),
@@ -174,6 +189,8 @@ export function registerAgUiRoutes(app: Express, deps: AgUiRouteDeps): void {
         ...(forwarded.requestId ? { requestId: forwarded.requestId } : {}),
         ...(rawNotice ? { rawNotice } : {}),
         actorRole,
+        ...(forwarded.scenarioId ? { scenarioId: forwarded.scenarioId } : {}),
+        ...(forwarded.favoriteSupplierIds ? { preferences: { favoriteSupplierIds: forwarded.favoriteSupplierIds, trustedOnly: forwarded.trustedOnly ?? false } } : {}),
         peerUrls: deps.peerUrls,
         sink: createSink(),
       });
@@ -203,6 +220,7 @@ export function registerAgUiRoutes(app: Express, deps: AgUiRouteDeps): void {
             actorId: retry.data.actorId,
             actorRole: retry.data.actorRole,
             idempotencyKey: retry.data.idempotencyKey,
+            ...candidateBinding(retry.data),
           });
           send({ type: EventType.CUSTOM, name: 'carbonclear.hitl_replay', value: replay } as BaseEvent);
           snapshot(current);
@@ -227,7 +245,7 @@ export function registerAgUiRoutes(app: Express, deps: AgUiRouteDeps): void {
         send({
           type: EventType.TOOL_CALL_ARGS,
           toolCallId,
-          delta: JSON.stringify({ planId: pending.planId, revision: payload.expectedRevision, decision: payload.decision, actorRole: payload.actorRole }),
+          delta: JSON.stringify({ planId: pending.planId, revision: payload.expectedRevision, decision: payload.decision, actorRole: payload.actorRole, selectedCandidateId: payload.selectedCandidateId ?? null }),
         } as BaseEvent);
         send({ type: EventType.TOOL_CALL_END, toolCallId } as BaseEvent);
 
@@ -241,6 +259,7 @@ export function registerAgUiRoutes(app: Express, deps: AgUiRouteDeps): void {
           actorRole: payload.actorRole,
           idempotencyKey: payload.idempotencyKey,
           ...(payload.reason ? { reason: payload.reason } : {}),
+          ...candidateBinding(payload),
           ...(deps.now ? { nowMs: deps.now().getTime() } : {}),
         });
 
