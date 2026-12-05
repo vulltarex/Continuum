@@ -68,7 +68,7 @@ export interface LlmClient {
   generateText(input: LlmGenerateTextInput): Promise<{ text: string; mode: LlmMode }>;
 }
 
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_GEMINI_TIMEOUT_MS = 15_000;
 
 export interface GeminiClientOptions {
