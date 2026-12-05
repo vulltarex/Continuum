@@ -1,0 +1,505 @@
+<title>Harta importului de oțel</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: o coloană lată ca un dosar de achiziții; secțiuni = întrebările echipei, tabele cu semafor de risc */
+:root{
+  --bg:#f3f5f7; --surface:#ffffff; --sunk:#e8ecf0; --fg:#18212b; --muted:#56636f; --line:#d3dae1;
+  --accent:#1f5f8b; --accent-soft:#dbe8f2; --hazard:#c98a00;
+  --ok:#2f7d4f; --ok-bg:#dff1e6; --warn:#a8670a; --warn-bg:#fbeccd; --bad:#b3362c; --bad-bg:#f8dcd8;
+  --f-display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f151b; --surface:#16202a; --sunk:#1c2833; --fg:#e4eaf0; --muted:#97a5b2; --line:#2a3846;
+  --accent:#6fb0dc; --accent-soft:#1d3346; --hazard:#e5b23a;
+  --ok:#6cc48f; --ok-bg:#16301f; --warn:#e5a94a; --warn-bg:#36280f; --bad:#f08279; --bad-bg:#3a1a17; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f151b; --surface:#16202a; --sunk:#1c2833; --fg:#e4eaf0; --muted:#97a5b2; --line:#2a3846;
+  --accent:#6fb0dc; --accent-soft:#1d3346; --hazard:#e5b23a;
+  --ok:#6cc48f; --ok-bg:#16301f; --warn:#e5a94a; --warn-bg:#36280f; --bad:#f08279; --bad-bg:#3a1a17; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 64px}
+.wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:48px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:clamp(28px,4.4vw,44px);font-weight:800;letter-spacing:-.01em}
+h2{font-size:clamp(21px,2.6vw,27px);font-weight:700}
+h3{font-size:17px;font-weight:700}
+p{margin:0;max-width:72ch}
+a{color:var(--accent)}
+.mono,td.num,.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+header.top{padding-top:40px;display:flex;flex-direction:column;gap:14px;border-bottom:3px solid var(--fg);padding-bottom:22px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--muted);font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:8px;font-size:12.5px}
+.tag{font-family:var(--f-mono);font-size:11px;padding:1px 6px;border-radius:3px;border:1px solid var(--line);white-space:nowrap;color:var(--muted)}
+.tag.v{color:var(--ok);border-color:var(--ok)} .tag.e{color:var(--warn);border-color:var(--warn)} .tag.q{color:var(--bad);border-color:var(--bad)}
+section{display:flex;flex-direction:column;gap:16px}
+.sec-head{display:flex;flex-direction:column;gap:6px;border-left:4px solid var(--accent);padding-left:14px}
+.q{font-family:var(--f-mono);font-size:12px;color:var(--accent);letter-spacing:.05em;text-transform:uppercase}
+.note{background:var(--accent-soft);border-radius:6px;padding:12px 14px;font-size:14px;max-width:none}
+.warnbox{background:var(--warn-bg);border-left:4px solid var(--warn);border-radius:4px;padding:12px 14px;font-size:14px}
+.tldr{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.tldr div{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.tldr b{font-family:var(--f-display);font-size:15px}
+.tldr span{font-size:13.5px;color:var(--muted)}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{font-family:var(--f-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;background:var(--sunk);padding:9px 10px;white-space:nowrap}
+td{padding:9px 10px;border-top:1px solid var(--line);vertical-align:top}
+td.num{text-align:right;white-space:nowrap}
+tr.group td{background:var(--sunk);font-family:var(--f-display);font-weight:700;font-size:13px}
+.risk{display:inline-flex;align-items:center;gap:6px;font-family:var(--f-mono);font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.r-ok{background:var(--ok-bg);color:var(--ok)} .r-warn{background:var(--warn-bg);color:var(--warn)} .r-bad{background:var(--bad-bg);color:var(--bad)}
+.risk::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.chip{font-family:var(--f-mono);font-size:10.5px;padding:0 5px;border-radius:3px;background:var(--sunk);color:var(--muted)}
+.who{font-size:12.5px;color:var(--muted)}
+.best{font-size:13px;color:var(--ok);font-weight:600}
+details.country{background:var(--surface);border:1px solid var(--line);border-radius:6px}
+details.country>summary{cursor:pointer;list-style:none;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+details.country>summary::-webkit-details-marker{display:none}
+details.country>summary::before{content:"▸";color:var(--muted);transition:transform .15s}
+details.country[open]>summary::before{transform:rotate(90deg)}
+details.country>summary h3{flex:1 1 220px}
+details.country>summary .sum{font-size:13px;color:var(--muted)}
+details.country .inner{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px}
+details.country .inner .tbl{border-radius:4px}
+summary:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.formula{font-family:var(--f-mono);font-size:13.5px;background:var(--surface);border:1px dashed var(--line);border-radius:6px;padding:14px;overflow-x:auto;white-space:pre;line-height:1.7}
+.controls{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.controls label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.controls output{font-family:var(--f-mono);color:var(--fg);min-width:7ch}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg button{font:500 13px var(--f-mono);background:transparent;color:var(--fg);border:0;padding:5px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--surface)}
+input[type=range]{accent-color:var(--accent);width:160px}
+.bars{display:flex;flex-direction:column;gap:7px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px}
+.bar-row{display:grid;grid-template-columns:minmax(120px,210px) 1fr;gap:12px;align-items:center}
+.bar-row .lbl{font-size:13px;min-width:0}
+.bar-row .lbl small{display:block;color:var(--muted);font-size:11.5px}
+.track{position:relative;height:22px;background:var(--sunk);border-radius:3px;min-width:0}
+.seg-in{position:absolute;left:0;top:0;bottom:0;border-radius:3px 0 0 3px}
+.seg-out{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,var(--bad-bg),var(--bad-bg) 4px,transparent 4px,transparent 8px);border:1px solid var(--bad);border-left:0;border-radius:0 3px 3px 0}
+.eu .seg-in{background:var(--accent)} .nx .seg-in{background:var(--hazard)} .na .seg-in{background:var(--line)}
+.val{position:absolute;top:2px;left:6px;font-family:var(--f-mono);font-size:11.5px;white-space:nowrap;color:var(--fg);background:var(--surface);padding:0 5px;border-radius:2px;max-width:calc(100% - 12px);overflow:hidden;text-overflow:ellipsis}
+.axis{display:grid;grid-template-columns:minmax(120px,210px) 1fr;gap:12px;font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.axis div:last-child{display:flex;justify-content:space-between}
+.keyrow{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--muted)}
+.keyrow i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.card.eu-c{border-top:4px solid var(--accent)} .card.nx-c{border-top:4px solid var(--hazard)}
+.timeline{display:flex;flex-direction:column;border-left:2px solid var(--line);margin-left:6px}
+.timeline div{position:relative;padding:0 0 12px 18px;font-size:14px}
+.timeline div::before{content:"";position:absolute;left:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--accent)}
+.timeline b{font-family:var(--f-mono);font-size:12.5px;font-weight:500;color:var(--accent);margin-right:8px}
+.src{font-size:12.5px;color:var(--muted);columns:2 320px;column-gap:28px}
+.src p{break-inside:avoid;margin-bottom:8px;max-width:none}
+.src a{word-break:break-word}
+@media (max-width:560px){.bar-row,.axis{grid-template-columns:1fr}.axis div:first-child{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+
+<header class="top">
+  <span class="eyebrow">CarbonClear · research · PoliHack v.20</span>
+  <h1>Harta importului de oțel: de unde merită să cumpere o fabrică din România</h1>
+  <p>Comandă de referință: <b>500 t de oțel laminat la cald (HRC, cod vamal CN 7208)</b>, livrată la o fabrică de piese auto din <b>Pitești/Mioveni</b>. Comparăm furnizorii din afara UE cu cei din UE la cost total (preț, transport, taxe, CBAM) și la risc (război, vreme, operațional, reglementări).</p>
+  <div class="meta"><span>Date colectate: 5 decembrie 2026</span><span>Curs folosit: 1 USD = 0,92 € (din indicele Fastmarkets din 3 dec.)</span><span>Preț certificat CBAM: €82,32/t CO₂ (T3 2026)</span></div>
+  <div class="legend"><span class="tag v">V</span> cifră găsită într-o sursă din 2026 <span class="tag e">E</span> estimarea noastră din surse parțiale <span class="tag q">?</span> negăsită, de verificat</div>
+</header>
+
+<section>
+  <div class="sec-head"><span class="q">Context din git</span><h2>Ce spune repo-ul despre temă</h2></div>
+  <div class="cols">
+    <div class="card"><h3>Branch-ul <code>cristi</code>: ideea aleasă (DECISIONS.md)</h3><p>Platformă de achiziții cu mai mulți agenți: <b>sourcing</b> (caută furnizori), <b>CBAM</b> (calculează taxa pe carbon), <b>risc al rutelor</b> (server MCP) și <b>negociere</b> (A2A). Când apare o perturbare (fabrica furnizorului e bombardată), agenții refac planul, iar omul aprobă. Cererea din demo: 500 t HRC.</p></div>
+    <div class="card"><h3>Branch-ul <code>codex/carbonclear-research</code>: model revizuit (azi, 09:20)</h3><p>Tudor propune altă direcție: o oțelărie din afara UE și doi cumpărători din UE împart costul verificării emisiilor (€6.000), ca să scape de valorile CBAM implicite. <b>Echipa trebuie să aleagă între cele două variante.</b> Research-ul de aici servește ambele: secțiunea 2 arată cât economisește un cumpărător cu date reale de emisii în loc de valorile implicite.</p></div>
+  </div>
+  <p class="warnbox"><b>O nuanță importantă.</b> „Taxele mari” nu sunt pe oțelul produs în UE. Oțelul din UE nu plătește CBAM, cote sau antidumping; e scump din cauza energiei și pentru că importurile sunt limitate. Oțelul din afara UE pornește de la un preț mai mic, dar la import se adaugă CBAM, taxa de 50% peste cotă și antidumpingul. Avantajul importului există doar când aceste taxe nu mănâncă toată diferența, iar asta se schimbă de la trimestru la trimestru. Exact aici își face treaba agentul.</p>
+</section>
+
+<section>
+  <div class="sec-head"><span class="q">Pe scurt</span><h2>Ce trebuie să știe echipa</h2></div>
+  <div class="tldr">
+    <div><b>Importul e mai ieftin cu €50–100/t, dar doar în cotă</b><span>HRC coreean sau turcesc ajunge la Pitești la ~€750–800/t, față de ~€850–900/t din UE. Peste cotă se adaugă 50%, deci ~€1.050–1.125/t. <span class="tag e">E</span></span></div>
+    <div><b>Cota Turciei pentru T4 s-a terminat pe 1 octombrie</b><span>Turcia are 642.295 t/an la categoria 1A (HRC), adică 160.574 t pe trimestru. Cotele pentru T1 2027 se deschid pe 1 ian. și se așteaptă să se termine repede. <span class="tag v">V</span></span></div>
+    <div><b>CBAM schimbă clasamentul țărilor</b><span>Pe HRC, CBAM e ~€80/t pentru Japonia și Coreea, €110 Turcia, €179 China, €278 India, €635 Indonezia. <span class="tag v">V</span></span></div>
+    <div><b>Scenariul din demo e real</b><span>În septembrie 2026, loviturile rusești au oprit trei combinate care făceau ~90% din oțelul Ucrainei. <span class="tag v">V</span></span></div>
+    <div><b>Marea Neagră: cea mai periculoasă rută din lume</b><span>Peste 570 de nave lovite în 2026. Zona de risc de război a asigurătorilor acoperă aproape toată marea, cu excepția unei fâșii de 12 mile lângă coastele RO, BG, TR și GE. <span class="tag v">V</span></span></div>
+    <div><b>România nu are producție proprie de HRC acum</b><span>Liberty Galați e oprit din iunie 2025 și se vinde prin negociere directă de la €199,8 mil.; ofertele se depun până pe 10 dec. Turcia e primul furnizor al României (962 kt în ian.–iul.). <span class="tag v">V</span></span></div>
+  </div>
+</section>
+
+<section id="api">
+  <div class="sec-head"><span class="q">Întrebarea 1</span><h2>API-uri pentru serverul MCP de risc al rutelor</h2><p>⭐ = recomandat pentru hackathon. Fiecare răspuns poate fi salvat ca JSON pentru demo, așa cum cere secțiunea 9 din IDEA.md.</p></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Factor</th><th>API</th><th>Cheie</th><th>Ce ne dă</th><th>Limite / atenție</th></tr></thead>
+    <tbody>
+      <tr class="group"><td colspan="5">Vreme și dezastre (factorul M)</td></tr>
+      <tr><td>vreme pe uscat</td><td>⭐ Open-Meteo Forecast<br><span class="mono who">api.open-meteo.com/v1/forecast</span></td><td>nu</td><td>vânt, rafale, ninsoare, vizibilitate pe coordonate</td><td>10.000 de apeluri/zi, uz necomercial <span class="tag v">V</span></td></tr>
+      <tr><td>vreme pe mare</td><td>⭐ Open-Meteo Marine<br><span class="mono who">marine-api.open-meteo.com/v1/marine</span></td><td>nu</td><td>înălțimea, perioada și direcția valurilor (vânt, hulă)</td><td>dacă vin valori nule, setează explicit <span class="mono">models</span> <span class="tag v">V</span></td></tr>
+      <tr><td>catastrofe</td><td>⭐ GDACS (ONU + Comisia Europeană)<br><span class="mono who">gdacs.org/gdacsapi/api/events/geteventlist/SEARCH</span></td><td>nu</td><td>cutremure, cicloane, inundații, incendii, ca GeoJSON</td><td>util pentru Iskenderun (seismic) și Golful Bengal (cicloane) <span class="tag v">V</span></td></tr>
+      <tr><td>vreme (rezervă)</td><td>MET Norway</td><td>nu, cere User-Agent</td><td>prognoză globală</td><td><span class="tag v">V</span></td></tr>
+      <tr class="group"><td colspan="5">Război și conflict (factorul W)</td></tr>
+      <tr><td>știri live</td><td>⭐ GDELT DOC 2.0<br><span class="mono who">api.gdeltproject.org/api/v2/doc/doc</span></td><td>nu</td><td>știri filtrate după țară sau cuvânt cheie, cu ton; actualizat la 15 min</td><td>gratuit, inclusiv comercial; dă articole, nu evenimente codificate <span class="tag v">V</span></td></tr>
+      <tr><td>evenimente</td><td>ACLED<br><span class="mono who">acleddata.com/api/acled/read</span></td><td>cont + OAuth</td><td>atacuri și bombardamente cu coordonate</td><td>din sept. 2025 doar OAuth; accesul la API depinde de nivelul contului <span class="tag v">V</span></td></tr>
+      <tr><td>zone listate</td><td>⭐ tabel static făcut de noi</td><td>—</td><td>zona JWC din Marea Neagră, coridorul Odesa, Bab el-Mandeb, Sulina</td><td>determinist, îl controlăm în demo</td></tr>
+      <tr class="group"><td colspan="5">Rute și trafic (factorul O)</td></tr>
+      <tr><td>camion</td><td>⭐ OpenRouteService (<span class="mono">driving-hgv</span>)</td><td>cheie gratuită</td><td>rută pentru camioane grele, distanță, durată</td><td>2.000 de rute/zi, 40/min <span class="tag v">V</span></td></tr>
+      <tr><td>camion (rezervă)</td><td>GraphHopper</td><td>cheie gratuită</td><td>profil de camion</td><td>500 de credite/zi, uz necomercial <span class="tag v">V</span></td></tr>
+      <tr><td>mare</td><td>⭐ searoute (Eurostat; Python sau <span class="mono">searoute-ts</span>)</td><td>librărie</td><td>linie port→port, distanță în mile marine, ocolirea Suezului</td><td>doar pentru vizualizare; e o <b>dependență nouă</b>, deci trebuie întrebat omul <span class="tag v">V</span></td></tr>
+      <tr><td>nave live</td><td>aisstream.io (WebSocket)</td><td>cheie gratuită</td><td>poziții AIS pe o zonă</td><td>BETA, întârziere de 1–3 min, fără garanții <span class="tag v">V</span></td></tr>
+      <tr class="group"><td colspan="5">Bani și reglementări (factorul R)</td></tr>
+      <tr><td>curs valutar</td><td>⭐ Frankfurter<br><span class="mono who">api.frankfurter.dev/v2/</span></td><td>nu</td><td>cursuri BCE, pentru cotațiile în USD</td><td><span class="tag v">V</span></td></tr>
+      <tr><td>sancțiuni</td><td>OpenSanctions</td><td>cheie</td><td>verifică dacă furnizorul e sancționat</td><td>gratuit doar pentru academic, ONG, jurnalism <span class="tag v">V</span></td></tr>
+      <tr><td>preț CBAM</td><td>valoare fixă în config</td><td>—</td><td>€75,36 (T1), €75,28 (T2), €82,32 (T3); T4 apare pe 4 ian. 2027</td><td><span class="tag v">V</span></td></tr>
+      <tr><td>cote, antidumping</td><td>tabel static (TARIC)</td><td>—</td><td>taxele din secțiunea 2</td><td>n-am găsit un API public curat <span class="tag q">?</span></td></tr>
+    </tbody></table></div>
+  <p class="note"><b>Uneltele propuse pentru serverul MCP:</b> <span class="mono">weather_risk(route)</span>, <span class="mono">conflict_risk(route)</span>, <span class="mono">ops_risk(route)</span>, <span class="mono">reg_risk(origin, cn, date)</span> și <span class="mono">route_score(route)</span>. Primele două citesc Open-Meteo și GDELT (sau JSON-ul salvat); restul vin din tabelele de mai jos, deci rezultatul e mereu același.</p>
+</section>
+
+<section id="cbam">
+  <div class="sec-head"><span class="q">Întrebarea 2</span><h2>Piața pe țări: CBAM, taxe și riscul de transport, în paralel</h2><p>Valorile sunt pentru HRC (CN 7208). Poți schimba anul și prețul certificatului ca să vezi cum crește CBAM pe măsură ce UE reduce alocarea gratuită.</p></div>
+  <div class="formula">CBAM €/t = max(0, DV × (1 + markup) − 1,370 × factor_CBAM) × preț_certificat
+  DV       = valoarea implicită de emisii a țării (t CO₂e pe tona de oțel)
+  markup   = 10% în 2026 · 20% în 2027 · 30% din 2028
+  factor   = 97,5% în 2026 · 95% în 2027 · 90% în 2028 (alocarea gratuită scade până la 0 în 2034)
+  1,370    = benchmark-ul UE pentru HRC făcut în furnal + convertizor
+  verificare: Coreea (2,118×1,1 − 1,336) × 82,32 = €81,8 ✔   Japonia = €80,2 ✔ (aceleași cifre ca în sursă)</div>
+  <div class="controls">
+    <span class="eyebrow">An</span>
+    <div class="seg" role="group" aria-label="An">
+      <button type="button" id="y2026" aria-pressed="true" data-y="2026">2026</button>
+      <button type="button" id="y2027" aria-pressed="false" data-y="2027">2027</button>
+      <button type="button" id="y2028" aria-pressed="false" data-y="2028">2028</button>
+    </div>
+    <label for="price">Preț certificat <input type="range" id="price" min="60" max="130" step="1" value="82"><output id="priceOut">€82/t</output></label>
+  </div>
+  <div class="tbl"><table id="cbamTable">
+    <thead><tr><th>Țară</th><th>DV t CO₂e/t</th><th>CBAM €/t</th><th>pe 500 t</th><th>Antidumping HRC</th><th>Cotă (taxă 50% peste)</th><th>Risc transport spre RO</th><th>Principalul risc</th></tr></thead>
+    <tbody></tbody></table></div>
+  <p class="note"><b>Cum folosește un cumpărător datele reale de emisii (legătura cu modelul lui Tudor).</b> Egiptul și Algeria produc oțel în cuptoare electrice din fier redus cu gaz. Cu valoarea implicită, Egiptul plătește ~€298/t (estimare pe baza valorii pentru laminat la rece). Cu emisii reale verificate de ~0,8 t CO₂e/t, CBAM scade la <b>€0</b>. Pe 500 t, diferența e ~€149.000, adică mult peste costul unei verificări (€5.000–50.000 pe instalație). <span class="tag e">E</span></p>
+</section>
+
+<section id="ferrous">
+  <div class="sec-head"><span class="q">Întrebarea 2 · materiale</span><h2>Prețuri pentru materialele feroase (decembrie 2026)</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Produs</th><th>Cod CN</th><th>UE (producție internă)</th><th>Import / export</th><th>Sursa</th></tr></thead>
+    <tbody>
+      <tr><td><b>HRC</b>: laminat la cald în rulouri</td><td class="mono">7208</td><td class="num">€805 ex-works N. Europa (3 dec.)<br>€780–800 ex-works S. Europa</td><td class="num">Turcia €630 FOB (dec.) · €615–635 CIF Italia<br>India $740 CFR · China ~$490 FOB (oct.)</td><td><span class="tag v">V</span></td></tr>
+      <tr><td>HRC, oferta ArcelorMittal</td><td class="mono">7208</td><td class="num">€820 livrat (sept.: €770)</td><td>—</td><td><span class="tag v">V</span> sursă secundară</td></tr>
+      <tr><td>CRC: laminat la rece</td><td class="mono">7209</td><td class="num">~€890–920</td><td class="num">~€700–740 CFR</td><td><span class="tag e">E</span> HRC + €80–110</td></tr>
+      <tr><td>HDG: tablă zincată</td><td class="mono">7210</td><td class="num">~€910–950</td><td class="num">~€720–770 CFR</td><td><span class="tag e">E</span></td></tr>
+      <tr><td>Tablă groasă</td><td class="mono">7208 (&gt;10 mm)</td><td class="num">~€840–880</td><td class="num">~€680–720 CFR</td><td><span class="tag e">E</span></td></tr>
+      <tr><td>Țagle / brame (semifabricate)</td><td class="mono">7207</td><td>—</td><td class="num">~$480–520 FOB (Asia, Marea Neagră)</td><td><span class="tag e">E</span>; Turcia cumpără țagle asiatice ieftine <span class="tag v">V</span></td></tr>
+      <tr><td>Armătură B500</td><td class="mono">7214</td><td class="num">~€600–660 (SE Europa)</td><td>Kametstal (UA) exporta B500C în RO</td><td><span class="tag e">E</span>/<span class="tag v">V</span></td></tr>
+      <tr><td>Sârmă trasă (wire rod)</td><td class="mono">7213</td><td class="num">~€620–680</td><td class="num">~€560–600 CFR</td><td><span class="tag e">E</span></td></tr>
+      <tr><td>Fontă brută</td><td class="mono">7201</td><td>—</td><td class="num">~$380–420 CFR</td><td><span class="tag e">E</span></td></tr>
+      <tr><td>DRI / HBI (fier redus direct)</td><td class="mono">7203</td><td>—</td><td class="num">~$320–370</td><td><span class="tag e">E</span></td></tr>
+      <tr><td><b>Fier vechi HMS 1&amp;2 80:20</b></td><td class="mono">7204</td><td>UE ~$392 CFR Turcia</td><td class="num">SUA ~$403 CFR · LME/Platts $401,15 (1–2 dec.)</td><td><span class="tag v">V</span></td></tr>
+      <tr><td>Minereu / peleți</td><td class="mono">2601</td><td colspan="2">DV pentru Ucraina: 0,132 t CO₂e/t (contează pentru CBAM)</td><td><span class="tag v">V</span></td></tr>
+    </tbody></table></div>
+  <p>Ce împinge prețurile în sus: zona caldă a unui producător integrat din Italia s-a închis, o oțelărie din Izmir (Turcia) are o oprire, iar cotele de import sunt epuizate. Analiștii se așteaptă la ~€800/t în decembrie și la creștere în ianuarie. <span class="tag v">V</span></p>
+</section>
+
+<section id="routes">
+  <div class="sec-head"><span class="q">Întrebarea 3</span><h2>Pe ramuri: țară → regiune → rută → cost → risc</h2><p>Transport = de la fabrica furnizorului până la Pitești, în €/t. Riscul e un scor 0–100, calculat cu formula din secțiunea 4. Etichetele arată factorii: <b>W</b> război, <b>M</b> meteo, <b>O</b> operațional, <b>R</b> reglementări.</p></div>
+  <div id="countries" style="display:flex;flex-direction:column;gap:10px"></div>
+</section>
+
+<section id="risk">
+  <div class="sec-head"><span class="q">Întrebarea 4</span><h2>Cum calculăm riscul și care e ruta cu riscul minim</h2></div>
+  <div class="formula">Risc_rută (0–100) = 100 × [1 − (1−W)(1−M)(1−O)(1−R)]        fiecare factor e între 0 și 1
+Scor_final = α × cost_normalizat + (1−α) × risc/100                 α = raportul cost/risc ales de firmă
+
+exemplu: Dunăre Izmail→Constanța  W=0,6  M=0,4  O=0,3  R=0,2  →  100 × [1 − 0,4·0,6·0,7·0,8] = 87 (roșu)</div>
+  <div class="tbl"><table>
+    <thead><tr><th>Factor</th><th>Ce măsoară</th><th>Cine impune riscul</th><th>Exemple reale din 2026</th></tr></thead>
+    <tbody>
+      <tr><td><b>W</b> război</td><td>rachete, drone, drone navale (USV), mine; fabrica furnizorului lovită</td><td>Rusia (porturi, nave, combinate din UA); Ucraina (nave ale „flotei fantomă”); houthii (Marea Roșie)</td><td>două nave cu cereale lovite lângă Odesa pe 25–26 nov.; 5 din 6 nave atacate lângă RO/BG fuseseră în porturi ucrainene <span class="tag v">V</span></td></tr>
+      <tr><td><b>M</b> meteo</td><td>vânt peste Beaufort 7–8, valuri, ceață sau zăpadă la Bosfor, cote mici pe Dunăre</td><td>natura; închiderile le decid Autoritatea Navală Română (Constanța) și autoritățile turcești (strâmtori)</td><td>Bosfor închis la ceață (dec. 2025), tancuri cu ~12 zile de așteptare; barje pe Dunăre de la $20 la $92/t <span class="tag v">V</span></td></tr>
+      <tr><td><b>O</b> operațional</td><td>cozi la graniță, schimbarea ecartamentului, lipsa vagoanelor, congestie</td><td>vama bulgară (Kapıkule), Ukrzaliznytsia (cote de vagoane), sistemul de permise rutiere UE–Turcia</td><td>peste 20.700 de vagoane la granița de vest a UA, 1.098 la Vadul-Siret; 15–20 h la Kapıkule <span class="tag v">V</span></td></tr>
+      <tr><td><b>R</b> reglementări</td><td>cotă epuizată, CBAM, antidumping, sancțiuni, „melt and pour”</td><td>UE (Reg. 2026/1384, CBAM, antidumping); comitetul de risc de război al asigurătorilor Lloyd's (prime)</td><td>cota Turciei pentru T4 epuizată pe 1 oct.; prima de război până la 1–2% din valoarea navei <span class="tag v">V</span></td></tr>
+    </tbody></table></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Ce urmărești</th><th>Ruta recomandată</th><th>Risc</th><th>De ce</th></tr></thead>
+    <tbody>
+      <tr><td>risc minim</td><td>UE: Košice (SK) → camion → Pitești</td><td><span class="risk r-ok">10</span></td><td>fără vamă, CBAM sau cote; 2 zile</td></tr>
+      <tr><td>risc minim în afara UE</td><td>Serbia, Smederevo → tren → Timișoara → Pitești</td><td><span class="risk r-ok">18</span></td><td>fără mare și fără război; dar CBAM ~€130/t (valoare provizorie)</td></tr>
+      <tr><td>cost mic, risc acceptabil</td><td>Turcia, Ereğli → navă pe fâșia de coastă de 12 mile → Constanța → tren</td><td><span class="risk r-warn">35</span></td><td>nu trece prin strâmtori; rămâne în zona scutită de prima de război; doar <b>în cotă</b></td></tr>
+      <tr><td>CBAM minim</td><td>Coreea sau Japonia → Suez → Dardanele → Bosfor → Constanța</td><td><span class="risk r-warn">55</span></td><td>CBAM ~€80/t, dar 35–45 de zile și riscul houthilor</td></tr>
+      <tr><td>de evitat acum</td><td>Odesa/Pivdennyi pe mare; Dunărea din UA; India peste cotă</td><td><span class="risk r-bad">85–98</span></td><td>atacuri active, cote mici pe Dunăre, +50% taxă</td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="suppliers">
+  <div class="sec-head"><span class="q">Întrebarea 5</span><h2>Furnizori reali, ca bază pentru catalogul fictiv din demo</h2><p>În demo folosim nume fictive, dar cu cifrele și locațiile de mai jos, ca să sune credibil.</p></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Țară</th><th>Producător real (regiune)</th><th>Produse</th><th>Port / punct de ieșire</th><th>Stare în 2026</th></tr></thead>
+    <tbody>
+      <tr><td>Ucraina</td><td>Metinvest: Zaporizhstal, Kametstal (Kamianske); ArcelorMittal Kryvyi Rih</td><td>HRC, armătură, țagle</td><td>Pivdennyi, Izmail, tren prin Vadul-Siret sau Halmeu</td><td><span class="risk r-bad">oprite (aug.–oct.)</span></td></tr>
+      <tr><td>Turcia</td><td>Erdemir (Ereğli), İsdemir (Iskenderun), Çolakoğlu (Gebze), Habaș (Aliağa), Tosyalı (Iskenderun)</td><td>HRC, CRC, tablă, țagle</td><td>Ereğli (Marea Neagră), Iskenderun, Izmit, Aliağa</td><td><span class="risk r-warn">o oprire la Izmir</span></td></tr>
+      <tr><td>Serbia</td><td>HBIS Smederevo (2,2 Mt/an)</td><td>HRC, CRC</td><td>Dunăre, tren, portul Bar (MN)</td><td><span class="risk r-warn">furnalul 1 oprit/repornit</span></td></tr>
+      <tr><td>Egipt</td><td>Ezz Steel (Alexandria, Sadat City, Suez)</td><td>HRC, armătură (DRI-EAF)</td><td>Alexandria, Ain Sokhna</td><td><span class="risk r-ok">activ</span></td></tr>
+      <tr><td>Algeria</td><td>Tosyalı Algérie (Oran/Bethioua)</td><td>armătură, HRC (DRI-EAF)</td><td>Oran</td><td><span class="risk r-ok">activ</span></td></tr>
+      <tr><td>India</td><td>JSW (Vijayanagar, Dolvi), Tata Steel (Kalinganagar), AM/NS India (Hazira)</td><td>HRC, CRC, HDG</td><td>Goa, Dolvi, Paradip, Hazira</td><td><span class="risk r-warn">cota UE aproape plină</span></td></tr>
+      <tr><td>Coreea de Sud</td><td>POSCO (Pohang, Gwangyang), Hyundai Steel (Dangjin)</td><td>HRC, CRC, tablă</td><td>Gwangyang, Pohang, Dangjin</td><td><span class="risk r-ok">activ</span></td></tr>
+      <tr><td>Japonia</td><td>Nippon Steel, JFE, Tokyo Steel (EAF)</td><td>HRC, tablă</td><td>Kimitsu, Fukuyama</td><td><span class="risk r-ok">activ</span></td></tr>
+      <tr><td>Vietnam</td><td>Formosa Ha Tinh, Hoa Phat (Dung Quat)</td><td>HRC</td><td>Son Duong, Dung Quat</td><td><span class="risk r-ok">activ</span></td></tr>
+      <tr><td>China</td><td>HBIS (Tangshan), Shagang (Jiangsu), Baowu</td><td>HRC, CRC, HDG</td><td>Jingtang, Zhangjiagang, Shanghai</td><td><span class="risk r-ok">activ, export în creștere (+40% spre UE în S1)</span></td></tr>
+      <tr class="group"><td colspan="5">Producători din UE (pentru comparația de la final)</td></tr>
+      <tr><td>Slovacia</td><td>Nippon Steel Slovakia (fost US Steel Košice; numele s-a schimbat pe 1 oct. 2026)</td><td>HRC, CRC, HDG</td><td>camion sau tren spre RO</td><td><span class="risk r-ok">utilizare 72%</span></td></tr>
+      <tr><td>Polonia / Cehia</td><td>ArcelorMittal Poland (Dąbrowa Górnicza)</td><td>HRC</td><td>tren sau camion</td><td><span class="risk r-ok">activ</span> <span class="tag q">?</span></td></tr>
+      <tr><td>Austria</td><td>voestalpine (Linz)</td><td>HRC, oțeluri pentru auto</td><td>Dunăre, tren</td><td><span class="risk r-ok">activ</span> <span class="tag q">?</span></td></tr>
+      <tr><td>Italia</td><td>Acciaierie d'Italia (Taranto), Arvedi</td><td>HRC</td><td>Taranto, Cremona</td><td><span class="risk r-warn">zona caldă închisă</span></td></tr>
+      <tr><td>România</td><td>Liberty Galați</td><td>HRC, tablă</td><td>Galați (Dunăre)</td><td><span class="risk r-bad">oprit, de vânzare</span></td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="eu-vs">
+  <div class="sec-head"><span class="q">Sinteza</span><h2>UE vs. import: cost total la Pitești, 500 t HRC</h2><p>Cost pe tonă livrată: preț + transport + manipulare în port + asigurare + antidumping + CBAM (2026, €82,32/t). Partea hașurată arată costul suplimentar dacă importul vine <b>peste cotă</b> (+50% din valoarea în vamă). Pentru import, cifrele sunt estimări <span class="tag e">E</span> construite din prețurile <span class="tag v">V</span> de mai sus.</p></div>
+  <div class="keyrow"><span><i style="background:var(--accent)"></i>producător din UE</span><span><i style="background:var(--hazard)"></i>import în cotă</span><span><i style="background:repeating-linear-gradient(45deg,var(--bad-bg),var(--bad-bg) 3px,transparent 3px,transparent 6px);border:1px solid var(--bad)"></i>în plus dacă e peste cotă</span><span><i style="background:var(--line)"></i>indisponibil acum</span></div>
+  <div class="bars" id="bars"></div>
+  <div class="axis"><div></div><div><span>€0</span><span>€300</span><span>€600</span><span>€900</span><span>€1.200</span><span>€1.500</span></div></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Opțiune</th><th>Preț de bază</th><th>Transport + port</th><th>Antidumping</th><th>CBAM</th><th>Total în cotă</th><th>Peste cotă</th><th>Tranzit</th><th>Risc</th></tr></thead>
+    <tbody id="landedBody"></tbody></table></div>
+
+  <div class="cols">
+    <div class="card eu-c"><h3>Avantajele furnizorului din UE</h3><ul>
+      <li><b>Fără CBAM, cote sau antidumping</b>: costul e stabil și se știe dinainte.</li>
+      <li><b>Tranzit de 2–4 zile</b>: stoc mic, puțin capital blocat.</li>
+      <li><b>Risc 10–20</b>: fără mare, fără zone de război, fără vamă.</li>
+      <li>Certificate EN 10025 și calitate pentru industria auto; fără documente „melt and pour”.</li>
+      <li>Plată în euro, fără risc valutar și fără acreditiv.</li>
+    </ul></div>
+    <div class="card nx-c"><h3>Avantajele importului</h3><ul>
+      <li><b>Prețul de bază e cu €150–350/t mai mic</b>: Turcia €630 FOB și China ~€450 FOB, față de €805 în UE.</li>
+      <li><b>Geografia României ajută</b>: Constanța e la 2–3 zile de Ereğli, dar la 2.000 km de oțelăriile din vestul UE.</li>
+      <li>Capacitate disponibilă: Liberty Galați e oprit, Italia are mai puțină producție, iar ArcelorMittal și-a crescut prețul de la €770 la €820.</li>
+      <li>Furnizori cu emisii mici (cuptoare electrice: Egipt, Algeria, Tokyo Steel) pot avea <b>CBAM aproape zero cu date reale</b>.</li>
+      <li>Negocierea contează: ofertele din import se mișcă mai mult decât listele de preț ale oțelăriilor din UE.</li>
+    </ul></div>
+    <div class="card"><h3>Costurile ascunse ale importului</h3><ul>
+      <li><b>Taxa de 50% peste cotă</b>: cota Turciei s-a terminat în prima zi a T4.</li>
+      <li>CBAM crește în fiecare an (markup de 20% în 2027, alocarea gratuită scade).</li>
+      <li>Prima de război în Marea Neagră; strâmtorile închise iarna; ocolul Suezului.</li>
+      <li>30–45 de zile de tranzit din Asia: la o dobândă de 8%/an, capitalul blocat costă ~€4–6/t.</li>
+      <li>Documente: dovada „melt and pour” (din 1 oct. 2026), raport de emisii CBAM, certificat de origine.</li>
+    </ul></div>
+  </div>
+
+  <div class="tbl"><table>
+    <thead><tr><th>Exemplu concret</th><th>UE</th><th>Import</th><th>Cine câștigă</th></tr></thead>
+    <tbody>
+      <tr><td><b>Ianuarie 2027, cotele abia deschise</b></td><td>Košice: ~€850/t, 2 zile</td><td>Turcia, Ereğli: ~€797/t, 5–7 zile</td><td><span class="risk r-warn">import −€53/t</span> → pe 500 t economisești ~€26.500</td></tr>
+      <tr><td><b>Decembrie 2026, cota turcească epuizată</b></td><td>Košice: ~€850/t</td><td>Turcia: ~€1.125/t (+50%)</td><td><span class="risk r-ok">UE −€275/t</span> → importul te costă ~€137.500 în plus</td></tr>
+      <tr><td><b>Cumpărător sensibil la CBAM</b></td><td>Košice: ~€850/t</td><td>India: ~€997/t (CBAM €278)</td><td><span class="risk r-ok">UE −€147/t</span>, chiar și în cotă</td></tr>
+      <tr><td><b>Furnizor cu emisii mici și date verificate</b></td><td>Košice: ~€850/t</td><td>Egipt cu date reale: ~€747/t; cu valoarea implicită ~€1.045/t</td><td><span class="risk r-warn">import −€103/t</span>, dar doar cu date reale de emisii</td></tr>
+      <tr><td><b>Perturbare (scenariul din demo)</b></td><td>alternativa sigură, livrată în 2 zile</td><td>Ucraina, Kryvyi Rih: ~€777/t pe hârtie, dar livrarea e blocată</td><td>agentul trece pe Košice sau Ereğli și cere aprobarea omului</td></tr>
+    </tbody></table></div>
+  <p class="note"><b>Concluzie pentru pitch:</b> nu există un furnizor care e mereu cel mai bun. În cotă, importul din Turcia sau Coreea bate UE cu €50–100/t. Peste cotă sau la CBAM mare, UE e cu €150–300/t mai ieftină. Decizia corectă depinde de cotă, CBAM, risc și timp în același moment, iar asta e munca agentului CarbonClear.</p>
+</section>
+
+<section>
+  <div class="sec-head"><span class="q">Cronologie</span><h2>Ce s-a întâmplat în 2026</h2></div>
+  <div class="timeline">
+    <div><b>1 ian.</b>CBAM începe să coste bani: importatorii plătesc certificate (markup 10%).</div>
+    <div><b>7–8 ian.</b>Atacuri asupra rețelei electrice din UA; combinatele merg pe generare proprie.</div>
+    <div><b>mai</b>Apare serviciul de tren pentru oțel RO–UA prin Halmeu, cu boghiuri schimbabile (UZ Cargo Poland).</div>
+    <div><b>1 iul.</b>Reg. (UE) 2026/1384: cote −47% (18,3 Mt/an), taxă de 50% peste cotă, inclusiv pentru țările cu acord de liber schimb.</div>
+    <div><b>iul.</b>Importurile de oțel finit în UE scad cu 44% față de anul trecut; Dunărea intră în ape scăzute.</div>
+    <div><b>16 aug.</b>Rachete asupra ArcelorMittal Kryvyi Rih.</div>
+    <div><b>11 sept.</b>Lovitură balistică, Kametstal se oprește; ~90% din oțelul UA e oprit.</div>
+    <div><b>sept.</b>Zona de risc de război a asigurătorilor acoperă aproape toată Marea Neagră; Turcia adoptă regulile pilotului ETS (doar raportare în 2026).</div>
+    <div><b>1 oct.</b>„Melt and pour” obligatoriu; cota Turciei pentru T4 se termină; România introduce taxa de drum per km pentru camioane.</div>
+    <div><b>5 oct.</b>Prețul CBAM pentru T3: €82,32/t CO₂.</div>
+    <div><b>oct.</b>Peste 20.700 de vagoane la coadă la granița de vest a UA; Marea Neagră e numită cea mai periculoasă rută din lume (FT).</div>
+    <div><b>13 nov. →</b>Nave atacate în apele RO și BG.</div>
+    <div><b>25–26 nov.</b>Două nave cu cereale lovite lângă Odesa; traficul pe Suez revine parțial (1.550 de tranzite în nov.).</div>
+    <div><b>3 dec.</b>HRC în UE: €805/t. <b>10 dec.:</b> termenul pentru ofertele de cumpărare a Liberty Galați. <b>1 ian. 2027:</b> se deschid cotele pentru T1.</div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="q">Ce mai lipsește</span><h2>De verificat înainte de demo</h2></div>
+  <div class="tbl"><table><tbody>
+    <tr><td>1</td><td>Valorile DV finale pentru CN 7208 la Ucraina, Serbia, Egipt, Algeria, Taiwan, Brazilia: Anexa I din Reg. 2025/2621, corectată de 2026/1740. Valorile folosite aici sunt provizorii sau pentru alte coduri CN.</td></tr>
+    <tr><td>2</td><td>Procentele exacte de antidumping pentru China (Reg. 2017/649) și Turcia (Reg. 2021/1100), plus cotele pe țări pentru 2027 (actul nou de după 2026/1457).</td></tr>
+    <tr><td>3</td><td>Tariful real pe tren UA–RO, taxa de tranzit prin Suez și tariful de camion din Slovacia sau Polonia spre RO (aici am folosit €1,55/km, după reperul IRU pentru Varșovia–Duisburg).</td></tr>
+    <tr><td>4</td><td>Dacă un cont gratuit ACLED are acces la API; dacă nu, folosim GDELT plus tabelul static.</td></tr>
+    <tr><td>5</td><td><span class="mono">searoute</span> și orice altă librărie nouă: trebuie întrebat omul (regula 4 din AGENTS.md).</td></tr>
+  </tbody></table></div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="q">Surse</span><h2>De unde vin cifrele</h2></div>
+  <div class="src">
+    <p><b>CBAM:</b> <a href="https://cbamguide.com/sectors/steel/">cbamguide steel</a> · <a href="https://cbamguide.com/compliance/default-values/">default values</a> · <a href="https://cbamguide.com/carbon/free-allocation/">free allocation</a> · <a href="https://cbamguide.com/countries/ukraine/">Ukraine</a> · <a href="https://greensutra.in/services/cbam-steel/">greensutra</a> · <a href="https://eurometal.net/wp-content/uploads/Provisional-CBAM-calculation-values-pass-committee-vote-_-McCloskey-website-for-coal-metals-and-mining-pricing-news-data-and-insight.pdf">valori provizorii (McCloskey)</a> · <a href="http://data.europa.eu/eli/reg_impl/2025/2621/oj">Reg. 2025/2621</a> · <a href="https://eur-lex.europa.eu/eli/reg_impl/2026/1740/oj">Reg. 2026/1740</a> · <a href="https://climeaction.com/knowledge-centre/cbam-certificate-price-hits-e82-32-what-us-owned-eu-sites-now-owe/">preț T3 €82,32</a> · <a href="https://emgovernancereview.com/news/cbam-definitive-phase-part-1-turkiye-kazakhstan-ukraine-exporters">TR/KZ/UA</a> · <a href="https://sandbag.be/2026/07/07/eu-steelmaking-the-ets-money-is-coming/">Sandbag ETS</a> · <a href="https://sandbag.be/2026/02/20/eu-cbam-algeria-iron-exports/page/5/">Sandbag Algeria</a> · <a href="https://epdlogy.com/cbam-default-values-by-country">epdlogy</a></p>
+    <p><b>Cote și antidumping:</b> <a href="https://www.crowell.com/en/insights/client-alerts/eu-steel-overcapacity-regulation-new-permanent-measure-in-force-from-1-july-2026">Crowell 2026/1384</a> · <a href="https://www.twobirds.com/en/insights/2026/eu-tariffs-on-steel-what-the-new-safeguard-regulation-means-for-importers-and-exporters">Bird &amp; Bird</a> · <a href="https://eur-lex.europa.eu/eli/reg_impl/2026/1457/oj">Reg. 2026/1457</a> · <a href="https://loharo.com/eu-steel-tariff-quota-regime-melt-and-pour/">Loharo, cote după trei luni</a> · <a href="https://www.argusmedia.com/en/news-and-insights/latest-market-news/2845988-five-countries-have-majority-of-new-eu-1a-steel-quotas">Argus, cote 1A</a> · <a href="https://gmk.center/en/news/the-eu-imposes-definitive-anti-dumping-duties-on-hot-rolled-steel-from-three-countries/">antidumping EG/JP/VN</a> · <a href="https://eur-lex.europa.eu/eli/reg_impl/2025/1919/oj/eng">Reg. 2025/1919</a> · <a href="https://eur-lex.europa.eu/eli/reg_impl/2021/1100/oj/eng">Reg. 2021/1100 (TR)</a> · <a href="https://trade.ec.europa.eu/access-to-markets/en/content/eu-turkiye-customs-union">uniunea vamală UE–TR</a></p>
+    <p><b>Prețuri:</b> <a href="https://eurometal.net/european-domestic-import-hot-rolled-coil-markets-largely-quiet-prices-stable/">Eurometal HRC</a> · <a href="https://www.worldsteeldynamics.com/eu-hrc-mills-strengthen-pricing-power-amid-limited-supply-alternatives/">WSD</a> · <a href="https://kalkine.co.uk/news/general-news/why-european-hot-rolled-coil-climbed-to-790t-import-quotas-are-exhausted-and-buyers-are-restocking-for-q1">Kalkine HRC</a> · <a href="https://news.metal.com/newscontent/104148954-smm-steel-european-hrc-bottoming-buyer-inventories-boost-procurement-expectations-high-cost-support-mill-price-hikes">SMM</a> · <a href="https://news.metal.com/newscontent/HBQ5XQSOLQOKJFHJGPCNO4ZEDUAFDGSYZO2OFRI-smm-steel-mill-outage-drags-on-in-t%C3%BCrkiye-hrc-expectations-rise-as-scrap-stalls">SMM Turcia/India</a> · <a href="https://jactio.com/en/stahlpreisentwicklung-aktuell/">China</a> · <a href="https://www.lme.com/metals/ferrous/lme-steel-scrap-cfr-turkey-platts">LME fier vechi</a> · <a href="https://kalkine.co.uk/news/general-news/why-turkeys-scrap-import-price-is-stuck-at-401t-mills-are-buying-cheaper-asian-billet-instead">Kalkine fier vechi</a></p>
+    <p><b>Comerț:</b> <a href="https://www.steelorbis.com/steel-news/latest-news/eurofer-eu-steel-imports-fall-five-percent-in-h1-2026-trade-deficit-narrows-1481518.htm">EUROFER S1</a> · <a href="https://www.issb.co.uk/data-news/eu27-finished-steel-imports-from-non-eu-countries-fall-4418-in-july">ISSB iulie</a> · <a href="https://www.steelorbis.com/steel-news/latest-news/turkeys-steel-exports-rise-16-in-jan-july-2026-romania-remains-top-destination-1469637.htm">Turcia → România</a> · <a href="https://gmk.center/en/posts/steel-consumption-in-romania-a-test-of-strength/amp/">consumul din RO</a></p>
+    <p><b>Producători din UE și RO:</b> <a href="https://www.romania-insider.com/business/romanias-galati-steel-mill-sale-through-direct-negotiations">Liberty Galați</a> · <a href="https://www.romaniajournal.ro/business/liberty-galati-steelworks-put-up-for-sale-at-e199-8-million/">€199,8 mil.</a> · <a href="https://gmk.center/en/news/us-steel-kosice-is-investing-e900-million-in-the-modernisation-of-its-production-facilities/">Košice</a> · <a href="https://www.aist.org/u-s-steel’s-european-mill-to-become-nippon-steel-subsidiary">Nippon Steel Slovakia</a></p>
+    <p><b>Ucraina:</b> <a href="https://english.nv.ua/business/russian-attacks-halt-ukraine-steel-output-as-eu-quota-cut-threatens-recovery-metinvest-ceo-50647982.html">NV / Metinvest</a> · <a href="https://www.pravda.com.ua/eng/news/2026/09/21/8054425/">FT via Pravda</a> · <a href="https://kyivindependent.com/ukraines-steel-industry-is-nearing-collapse-and-calling-for-help-from-abroad/">Kyiv Independent</a> · <a href="https://www.aljazeera.com/news/2026/9/12/russia-strikes-cargo-vessels-steel-plants-across-ukraine">Al Jazeera</a> · <a href="https://easternherald.com/2026/10/17/russia-zaporizhstal-steelworks-strike-metinvest/">Zaporizhstal</a> · <a href="https://www.railfreight.com/railfreight/2026/10/28/ukraine-to-return-rail-quotas-as-20000-wagons-get-stuck-on-way-to-eu-borders/">RailFreight, vagoane</a> · <a href="https://railmarket.com/news/freight-rail/56145-uz-cargo-poland-launches-romania-ukraine-steel-service">tren RO–UA</a> · <a href="https://www.hellenicshippingnews.com/russia-attacks-grain-ships-near-odesa-clouding-ukraine-corridor-recovery/">Odesa nov.</a></p>
+    <p><b>Mare, Dunăre, strâmtori, Suez:</b> <a href="https://beinsure.com/black-sea-war-risk-expansion-raises-shipping-insurance-costs/">zona JWC</a> · <a href="https://meduza.io/en/feature/2026/10/26/russia-s-war-against-ukraine-has-turned-the-black-sea-into-the-world-s-most-dangerous-shipping-route">Meduza / FT</a> · <a href="https://ukragroconsult.com/en/news/ships-with-previous-calls-at-ukrainian-ports-could-face-attacks-in-the-black-sea-ambrey/">Ambrey</a> · <a href="https://gcaptain.com/war-comes-to-natos-black-sea-coast-and-shipping-starts-saying-no/">gCaptain</a> · <a href="https://www.indrastra.com/2026/11/the-danube-cannot-carry-ukraines.html">Dunărea (IndraStra)</a> · <a href="https://www.bairdmaritime.com/shipping/tankers/delays-for-tankers-passing-turkish-straits-spike-up-to-12-days">strâmtorile turcești</a> · <a href="https://www.steelorbis.com/steel-news/latest-news/storm-shuts-romanian-black-sea-ports-disrupting-cargo-operations-and-ukraine-bound-shipments-1488219.htm">furtună la Constanța</a> · <a href="https://wisevoter.com/world/2026/12/04/shipping-lines-return-suez-canal-november-2026">Suez nov.</a> · <a href="https://www.lloydslistintelligence.com/resources/blog/red-sea-brief-6-august-2026">Lloyd's List</a> · <a href="https://ismreport.com/freight-chartering/12159-handysize-and-supramax-ultramax-freight-assessments-week-29">ISM navlu</a></p>
+    <p><b>Transport rutier:</b> <a href="https://trans.info/en/road-freight-rates-q3-2026-513960">IRU/Upply T3 2026</a> · <a href="https://seagatelogistics.org/news/the-balkan-transit-route-how-cargo-moves-from-turkiye-to-the-eu-through-bulgaria-and-serbia/">ruta balcanică</a> · <a href="https://seagatelogistics.org/news/the-road-permit-bottleneck-that-quietly-caps-turkey-eu-trucking/">permisele TR–UE</a> · <a href="https://www.sayginlarnakliyat.com/en/romania-transportation/">TR → RO</a> · <a href="https://routecalc.eu/truck-toll-calculator/">taxe de drum</a> · <a href="https://www.dsv.com/en/insights/road-quarterly-market-update/update-may-2026">DSV</a></p>
+    <p><b>API-uri:</b> <a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo Marine</a> · <a href="https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH">GDACS</a> · <a href="https://www.gdeltproject.org/data.html">GDELT</a> · <a href="https://apidocs.acleddata.com">ACLED</a> · <a href="https://openrouteservice.org/restrictions/">OpenRouteService</a> · <a href="https://docs.graphhopper.com/openapi/section/plans-and-rate-limits">GraphHopper</a> · <a href="https://github.com/eurostat/searoute">searoute</a> · <a href="https://aisstream.io/documentation">aisstream</a> · <a href="https://frankfurter.dev/">Frankfurter</a> · <a href="https://www.opensanctions.org/articles/2022-10-04-saas-api">OpenSanctions</a></p>
+    <p><b>Video:</b> <a href="https://www.diw.de/de/diw_01.c.1010503.de/glossar_neuhoff_cbam_2026.html">DIW, CBAM (iun. 2026)</a> · <a href="https://jp.weforum.org/videos/eu-what-is-carbon-border-adjustment-mechanism-cbam/">WEF</a> · <a href="https://www.ssab.com/en/support/support-and-tools/webinar-center/2025/12/cbam-costs-for-steel-explained-with-the-latest-updates">SSAB webinar</a> · <a href="https://archive.kyivpost.com/multimedia/video/arcelormittal-kryvyi-rih-plant-rattled-by-strikes">Kyiv Post</a></p>
+  </div>
+</section>
+
+</div>
+
+<script>
+/* ---------- CBAM pe țări ---------- */
+const CBAM_ROWS = [
+  {c:"Japonia", dv:2.100, src:"v", ad:"6,9–30% (Nippon 30%, Tokyo Steel 6,9%)", quota:"parte din 2,74 Mt/an la 1A (TR+IN+JP+KR+UA)", risk:55, why:"Suez + houthi; 40 de zile"},
+  {c:"Coreea de Sud", dv:2.118, src:"v", ad:"—", quota:"parte din 2,74 Mt/an la 1A", risk:55, why:"Suez + houthi; 35–45 de zile"},
+  {c:"Vietnam", dv:2.350, src:"v", ad:"12,1% (Hoa Phat exceptat)", quota:"cotă pe țară", risk:55, why:"Suez + houthi"},
+  {c:"Ucraina", dv:2.397, src:"p", note:"valoare pentru semifabricate 7207", ad:"? (de verificat)", quota:"redusă cu ~50–60% față de 2025", risk:90, why:"combinate oprite de lovituri rusești"},
+  {c:"Turcia", dv:2.428, src:"v", ad:"4,7–7,3% (din 2021)", quota:"642.295 t/an; T4 epuizată pe 1 oct.", risk:35, why:"Marea Neagră (JWC), strâmtorile iarna"},
+  {c:"Taiwan", dv:2.540, src:"p", note:"provizoriu; altă sursă dă 2,31", ad:"?", quota:"cotă pe țară", risk:60, why:"strâmtoarea Taiwan + Suez"},
+  {c:"Serbia", dv:2.651, src:"p", note:"provizoriu, CN 72083900", ad:"—", quota:"?", risk:18, why:"fără risc de război; Dunărea la ape mici"},
+  {c:"China", dv:3.187, src:"v", ad:"da, din 2017 (procent ?)", quota:"„alte țări”, foarte strânsă", risk:60, why:"Malacca + Suez; 32–40 de zile"},
+  {c:"Algeria", dv:4.049, src:"p", note:"valoarea „alte țări”, presupusă", ad:"—", quota:"?", risk:30, why:"strâmtorile turcești"},
+  {c:"India", dv:4.280, src:"v", ad:"0% (ancheta închisă)", quota:"aproape epuizată în dec.", risk:60, why:"houthi; risc mare de taxă 50%"},
+  {c:"Egipt", dv:4.510, src:"p", note:"valoare pentru laminat la rece; cu date reale (EAF) mult mai mic", ad:"11,7%", quota:"cotă pe țară", risk:35, why:"strâmtori; aproape de Marea Roșie"},
+  {c:"Indonezia", dv:8.230, src:"v", ad:"?", quota:"cotă pe țară (+70% în S1)", risk:60, why:"Malacca + Suez"},
+  {c:"Brazilia", dv:1.903, src:"p", note:"valoare pentru laminat la rece", ad:"?", quota:"?", risk:25, why:"Atlantic, fără zone de război"},
+];
+const YEARS = {2026:{mk:0.10,cf:0.975},2027:{mk:0.20,cf:0.95},2028:{mk:0.30,cf:0.90}};
+let year = 2026, price = 82.32;
+const eur = n => "€" + Math.round(n).toLocaleString("ro-RO");
+const cbam = (dv, y=year, p=price) => Math.max(0, dv*(1+YEARS[y].mk) - 1.370*YEARS[y].cf) * p;
+const riskCls = r => r < 30 ? "r-ok" : r < 60 ? "r-warn" : "r-bad";
+const tag = s => s==="v" ? '<span class="tag v">V</span>' : s==="p" ? '<span class="tag e">E</span>' : '<span class="tag q">?</span>';
+
+function renderCbam(){
+  const rows = CBAM_ROWS.slice().sort((a,b)=>a.dv-b.dv).map(r=>{
+    const v = cbam(r.dv);
+    return `<tr><td><b>${r.c}</b>${r.note?`<div class="who">${r.note}</div>`:""}</td>
+      <td class="num">${r.dv.toFixed(3).replace(".",",")} ${tag(r.src)}</td>
+      <td class="num"><b>${eur(v)}</b></td><td class="num">${eur(v*500)}</td>
+      <td>${r.ad}</td><td>${r.quota}</td>
+      <td><span class="risk ${riskCls(r.risk)}">${r.risk}</span></td><td class="who">${r.why}</td></tr>`;
+  }).join("");
+  document.querySelector("#cbamTable tbody").innerHTML = rows;
+}
+document.querySelectorAll(".seg button").forEach(b=>b.addEventListener("click",()=>{
+  year = +b.dataset.y;
+  document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed", x===b ? "true":"false"));
+  renderCbam();
+}));
+const pr = document.getElementById("price"), po = document.getElementById("priceOut");
+pr.addEventListener("input",()=>{ price = +pr.value; po.textContent = "€"+pr.value+"/t"; renderCbam(); });
+
+/* ---------- Ramuri: țară → regiune ---------- */
+const C = [
+ {flag:"UA", name:"Ucraina", sum:"ieftină pe hârtie, dar combinatele sunt oprite; candidatul pentru perturbarea din demo", open:true, rows:[
+  ["Zaporizhzhia: Zaporizhstal (Metinvest)","tren → Vadul-Siret (schimbare de ecartament 1520→1435 mm) → Suceava → Pitești","55–75","7–14 zile",95,{W:.9,M:.1,O:.5,R:.3},"Rusia: combinatul lovit și oprit (aug.–oct.); oraș aproape de front. Ukrzaliznytsia: 1.098 de vagoane la coadă la Vadul-Siret"],
+  ["Dnipro / Kamianske: Kametstal","tren → Vadul-Siret sau Halmeu","55–75","7–12 zile",90,{W:.85,M:.1,O:.4,R:.3},"Rusia: lovitură balistică pe 11 sept., uzina oprită"],
+  ["Kryvyi Rih: ArcelorMittal","tren → Halmeu (boghiuri schimbabile, UZ Cargo Poland)","50–70","6–10 zile",90,{W:.85,M:.1,O:.35,R:.3},"Rusia: rachete pe 16 aug.; compania spune că nu poate reporni"],
+  ["Orice regiune, pe mare prin Pivdennyi/Odesa","coridorul maritim → Constanța","$25–40 + primă de război","3–6 zile + așteptare",98,{W:.95,M:.3,O:.4,R:.2},"Rusia: nave lovite pe 25–26 nov.; armatorii refuză porturile. Asigurătorii (JWC): zonă listată"],
+  ["Orice regiune, pe Dunăre prin Izmail/Reni","barjă → Galați/Constanța","$92 (nov.; normal $20)","5–15 zile",85,{W:.6,M:.4,O:.3,R:.2},"Natura: cote record de scăzute, barje la 25–50%. Rusia: risc la Sulina"],
+  ["Vestul Ucrainei: depozite, relaminare","camion → Siret / Porubne","40–60","2–4 zile",55,{W:.35,M:.1,O:.25,R:.15},"Rusia: atacuri asupra rețelei electrice; cozi în vamă"],
+ ], best:"Cea mai sigură variantă din Ucraina: camion sau tren din vest → Halmeu/Siret. Pe mare: nici Odesa, nici Dunărea."},
+ {flag:"TR", name:"Turcia", sum:"primul furnizor al UE (15,7%) și al României; CBAM €110; totul depinde de cotă", open:true, rows:[
+  ["Ereğli / Zonguldak: Erdemir (coasta Mării Negre)","navă Ereğli → Constanța, fără strâmtori → tren spre Pitești","~22 + 28","2–3 zile pe mare",35,{W:.15,M:.15,O:.05,R:.10},"Asigurătorii (JWC): zonă listată, dar fâșia de 12 mile de lângă coastă e scutită. ANR: Constanța se închide la vânt de Beaufort 7–8"],
+  ["Marmara / Gebze / Izmit: Çolakoğlu","navă prin Bosfor → Constanța","~$26,5 (lot de 3.000 t) + 28","2–4 zile + strâmtoare",40,{W:.15,M:.2,O:.08,R:.10},"Autoritățile turcești: Bosforul se închide la ceață sau zăpadă (dec. 2025: suspendat; tancuri cu ~12 zile de așteptare)"],
+  ["Marmara / Istanbul pe camion","Kapıkule → Bulgaria → Ruse-Giurgiu → Pitești","105–145 (€2.500–3.500 pe camion)","3–7 zile",45,{W:.02,M:.1,O:.35,R:.10},"Vama bulgară: 15–20 h (uneori 24–72 h). UE: limită de permise rutiere pentru Turcia"],
+  ["Izmir / Aliağa: Habaș","navă prin Dardanele + Bosfor → Constanța","$25–35 + 28","3–5 zile",45,{W:.15,M:.22,O:.12,R:.10},"Ambele strâmtori; o oprire la o oțelărie din regiune"],
+  ["Iskenderun / Hatay: İsdemir, Tosyalı","Mediterana de Est → Dardanele → Bosfor → Constanța","$28–40 + 28","5–7 zile",45,{W:.15,M:.22,O:.1,R:.10},"Natura: zonă seismică (GDACS); ambele strâmtori"],
+ ], best:"Cea mai sigură variantă din Turcia: Ereğli → Constanța pe fâșia de coastă. Cumperi când se deschid cotele (1 ian. 2027)."},
+ {flag:"RS", name:"Serbia", sum:"cel mai sigur furnizor apropiat din afara UE; CBAM ~€130 cu valoarea provizorie", rows:[
+  ["Smederevo: HBIS (2,2 Mt/an)","tren → Timișoara → Pitești","18–30","2–4 zile",18,{W:0,M:.05,O:.08,R:.06},"UE: CBAM și cotă. HBIS: furnalul 1 oprit și repornit"],
+  ["Smederevo","camion → Moravița/Stamora → Pitești (~650 km)","~42","1–2 zile",20,{W:0,M:.06,O:.08,R:.08},"vama de la granița Serbia–RO"],
+  ["Smederevo","barjă pe Dunăre → Turnu Severin / Giurgiu","10–20 (mult mai mult la ape mici)","3–6 zile",40,{W:0,M:.3,O:.1,R:.08},"Natura: barje sârbești la 30–40% din capacitate (iulie)"],
+ ], best:"Alternativa sigură din demo: tren Smederevo → Timișoara."},
+ {flag:"BA", name:"Bosnia și Macedonia de Nord", sum:"ArcelorMittal Zenica, Makstil Skopje; starea producției în 2026 n-am verificat-o", rows:[
+  ["Zenica / Skopje","camion sau tren prin Serbia","40–60","2–3 zile",25,{W:0,M:.06,O:.12,R:.10},"UE: CBAM și cote; producția nu e confirmată"],
+ ]},
+ {flag:"MD", name:"Moldova (Transnistria)", sum:"nu o recomandăm", rows:[
+  ["Rîbnița","tren sau camion prin Ucraina sau Moldova","—","—",85,{W:.5,M:.05,O:.4,R:.6},"Regiune separatistă: risc politic și de sancțiuni, aproape de front"],
+ ]},
+ {flag:"EG", name:"Egipt", sum:"oțel electric din fier redus cu gaz; cu date reale de emisii, CBAM aproape zero; antidumping 11,7%", rows:[
+  ["Alexandria / Sadat City: Ezz Steel","Alexandria → Dardanele → Bosfor → Constanța","$30–45 + 28","5–8 zile",35,{W:.05,M:.2,O:.08,R:.12},"Strâmtorile iarna; UE: antidumping 11,7%"],
+  ["Suez / Ain Sokhna","Canalul Suez → Mediterana → strâmtori","+ taxa de tranzit Suez (?)","6–9 zile",45,{W:.2,M:.2,O:.08,R:.12},"Houthii: aproape de Marea Roșie"],
+ ]},
+ {flag:"DZ", name:"Algeria", sum:"Tosyalı Oran; oțel electric din fier redus cu gaz", rows:[
+  ["Oran / Bethioua: Tosyalı","Mediterana → strâmtori → Constanța","$35–50 + 28","7–9 zile",30,{W:.03,M:.2,O:.08,R:.10},"Strâmtorile turcești; Sandbag: oțelul lung e necompetitiv la valorile implicite"],
+ ]},
+ {flag:"IN", name:"India", sum:"CBAM €278/t: cel mai mare dintre furnizorii mari; cota aproape plină", rows:[
+  ["Gujarat / Hazira: AM/NS India","Marea Arabiei → Bab el-Mandeb → Suez → strâmtori → Constanța","$40–60 + 28","22–28 zile",60,{W:.35,M:.15,O:.1,R:.25},"Houthii: traficul revine parțial (1.550 de tranzite în nov.), dar amenințările continuă. UE: cota aproape epuizată"],
+  ["Gujarat, ocolind Capul Bunei Speranțe","Capul Bunei Speranțe → Gibraltar → Mediterana → strâmtori","$55–80 + 28","38–45 zile",35,{W:.02,M:.2,O:.08,R:.25},"Fără houthi, dar cu +15–20 de zile (capital blocat)"],
+  ["Karnataka / Dolvi: JSW","prin Suez","$40–60 + 28","22–28 zile",60,{W:.35,M:.15,O:.1,R:.25},"La fel ca Hazira"],
+  ["Odisha / Paradip: Tata Kalinganagar","Sri Lanka → Suez","$45–65 + 28","25–30 zile",62,{W:.35,M:.22,O:.1,R:.25},"Houthi + cicloane în Golful Bengal (GDACS)"],
+ ]},
+ {flag:"CN", name:"China", sum:"prețul cel mai mic (~$490 FOB), dar antidumping, CBAM €179 și cota „alte țări” strânsă", rows:[
+  ["Hebei / Tangshan: HBIS (Jingtang)","Malacca → Suez → Constanța","$45–70 + 28","32–40 zile",60,{W:.35,M:.12,O:.08,R:.3},"Houthii; UE: antidumping din 2017"],
+  ["Jiangsu: Shagang","la fel","$45–70 + 28","30–38 zile",60,{W:.35,M:.12,O:.08,R:.3},"La fel"],
+  ["Oricare, ocolind Capul","Capul Bunei Speranțe","$60–90 + 28","45–55 zile",40,{W:.02,M:.18,O:.08,R:.3},"Tranzit foarte lung"],
+ ]},
+ {flag:"KR", name:"Coreea de Sud și Japonia", sum:"CBAM ~€80: furnizorii „verzi, dar departe”; Japonia are antidumping de 6,9–30%", rows:[
+  ["Pohang / Gwangyang: POSCO; Dangjin: Hyundai","Suez → strâmtori → Constanța","$50–75 + 28","35–45 zile",55,{W:.35,M:.12,O:.05,R:.12},"Houthii; cota 1A e comună"],
+  ["Kimitsu / Fukuyama: Nippon Steel, JFE","la fel","$50–75 + 28","38–45 zile",55,{W:.35,M:.12,O:.05,R:.15},"Houthii; UE: antidumping de până la 30%"],
+ ]},
+ {flag:"VN", name:"Vietnam, Indonezia, Taiwan", sum:"Vietnam: antidumping 12,1%; Indonezia: CBAM €635, deci necompetitivă fără date reale", rows:[
+  ["Ha Tinh: Formosa; Dung Quat: Hoa Phat","Malacca → Suez","$45–65 + 28","30–38 zile",55,{W:.35,M:.12,O:.05,R:.15},"Houthii; antidumping 12,1% (Hoa Phat 0%)"],
+  ["Morowali / Cilegon: Krakatau (Indonezia)","Malacca → Suez","$45–65 + 28","30–38 zile",60,{W:.35,M:.12,O:.08,R:.35},"UE: CBAM €635/t la valoarea implicită"],
+  ["Kaohsiung: China Steel (Taiwan)","strâmtoarea Taiwan → Malacca → Suez","$50–70 + 28","32–40 zile",60,{W:.38,M:.15,O:.05,R:.12},"Tensiuni în strâmtoarea Taiwan; houthii"],
+ ]},
+ {flag:"BR", name:"Brazilia", sum:"fără zone de război pe rută; tranzit lung", rows:[
+  ["Minas Gerais / Vitória: Usiminas, Gerdau, CSN","Atlantic → Gibraltar → Mediterana → strâmtori","$45–65 + 28","25–30 zile",25,{W:.02,M:.15,O:.05,R:.10},"Strâmtorile turcești iarna"],
+ ]},
+ {flag:"RU", name:"Rusia și Belarus", sum:"excluse: sancțiunile UE interzic importul de oțel", rows:[]},
+];
+function riskScore(f){return Math.round(100*(1-(1-f.W)*(1-f.M)*(1-f.O)*(1-f.R)))}
+document.getElementById("countries").innerHTML = C.map(k=>{
+  const maxR = k.rows.length ? Math.min(...k.rows.map(r=>r[4])) : null;
+  const body = k.rows.length ? `<div class="tbl"><table><thead><tr><th>Regiune / producător</th><th>Rută spre Pitești</th><th>Transport €/t</th><th>Tranzit</th><th>Risc</th><th>De ce / cine impune riscul</th></tr></thead><tbody>${
+    k.rows.map(r=>{const f=r[5];const s=riskScore(f);return `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td class="num">${r[2]} <span class="tag e">E</span></td><td class="num">${r[3]}</td>
+    <td><span class="risk ${riskCls(r[4])}">${r[4]}</span><div class="chips"><span class="chip">W ${f.W}</span><span class="chip">M ${f.M}</span><span class="chip">O ${f.O}</span><span class="chip">R ${f.R}</span><span class="chip" title="calculat cu formula">calc. ${s}</span></div></td>
+    <td class="who">${r[6]}</td></tr>`}).join("")}</tbody></table></div>` : "";
+  return `<details class="country" ${k.open||true?"open":""}><summary><span class="tag">${k.flag}</span><h3>${k.name}</h3>${maxR!==null?`<span class="risk ${riskCls(maxR)}">risc minim ${maxR}</span>`:'<span class="risk r-bad">exclus</span>'}<span class="sum">${k.sum}</span></summary><div class="inner">${body}${k.best?`<p class="best">→ ${k.best}</p>`:""}</div></details>`;
+}).join("");
+
+/* ---------- Cost total la Pitești: UE vs. import ---------- */
+const L = [
+ {n:"Košice, SK (Nippon Steel Slovakia)", t:"eu", base:795, tr:55, ad:0, cb:0, out:null, tranzit:"2 zile", risk:10, note:"ex-works ~€795 + camion 850 km × €1,55/km ÷ 24 t"},
+ {n:"Dąbrowa Górnicza, PL (ArcelorMittal)", t:"eu", base:805, tr:74, ad:0, cb:0, out:null, tranzit:"2–3 zile", risk:10, note:"1.150 km pe camion"},
+ {n:"Linz, AT (voestalpine)", t:"eu", base:810, tr:81, ad:0, cb:0, out:null, tranzit:"2–3 zile", risk:12, note:"1.250 km; Dunărea poate fi o variantă"},
+ {n:"Duisburg / Gent (N. Europa)", t:"eu", base:805, tr:70, ad:0, cb:0, out:null, tranzit:"4–6 zile", risk:12, note:"tren ~€65–70; pe camion ~€130"},
+ {n:"Italia de Sud", t:"eu", base:790, tr:58, ad:0, cb:0, out:null, tranzit:"6–8 zile", risk:25, note:"navă → Constanța → tren; aprovizionare redusă"},
+ {n:"Liberty Galați, RO", t:"na", base:0, tr:0, ad:0, cb:0, out:null, tranzit:"—", risk:0, note:"oprit din iunie 2025, de vânzare"},
+ {n:"Turcia: Ereğli", t:"nx", base:620, tr:32, ad:35, cb:110, out:328, tranzit:"5–7 zile", risk:35, note:"CFR ~€655 cu antidumping inclus + port, tren, asigurare"},
+ {n:"Coreea: POSCO", t:"nx", base:630, tr:37, ad:0, cb:82, out:315, tranzit:"35–45 zile", risk:55, note:"CFR ~€630 + port, tren, asigurare, capital blocat"},
+ {n:"China: Hebei", t:"nx", base:507, tr:37, ad:127, cb:179, out:254, tranzit:"32–40 zile", risk:60, note:"FOB €452 + navlu; antidumping presupus ~25% (?)"},
+ {n:"Serbia: Smederevo", t:"nx", base:720, tr:42, ad:0, cb:130, out:360, tranzit:"1–4 zile", risk:18, note:"ex-works estimat; CBAM pe valoarea provizorie 2,651"},
+ {n:"Egipt cu date reale de emisii", t:"nx", base:640, tr:32, ad:75, cb:0, out:320, tranzit:"5–8 zile", risk:35, note:"oțel electric verificat ~0,8 t CO₂e/t, deci CBAM 0"},
+ {n:"Egipt cu valoarea implicită", t:"nx", base:640, tr:32, ad:75, cb:298, out:320, tranzit:"5–8 zile", risk:35, note:"DV 4,51 (proxy pentru laminat la rece)"},
+ {n:"India: Hazira", t:"nx", base:682, tr:37, ad:0, cb:278, out:341, tranzit:"22–28 zile", risk:60, note:"$740 CFR × 0,92"},
+ {n:"Ucraina: Kryvyi Rih", t:"na", base:600, tr:70, ad:0, cb:107, out:null, tranzit:"blocat", risk:90, note:"preț estimat; combinatul nu poate livra"},
+];
+const MAX = 1500;
+const tot = r => r.base+r.tr+r.ad+r.cb;
+document.getElementById("bars").innerHTML = L.map(r=>{
+  const t = tot(r), w = t/MAX*100, wo = r.out ? r.out/MAX*100 : 0;
+  const label = r.t==="na" && r.base===0 ? "indisponibil" : eur(t) + (r.out ? ` · peste cotă ${eur(t+r.out)}` : "") + (r.t==="na"?" (blocat)":"");
+  return `<div class="bar-row ${r.t==='eu'?'eu':r.t==='na'?'na':'nx'}"><div class="lbl">${r.n}<small>${r.t==='eu'?'UE':r.t==='na'?'indisponibil':'import'} · risc ${r.risk||'—'}</small></div>
+   <div class="track"><div class="seg-in" style="width:${r.base===0?0:w}%"></div>${r.out?`<div class="seg-out" style="left:${w}%;width:${wo}%"></div>`:""}<span class="val">${label}</span></div></div>`;
+}).join("");
+document.getElementById("landedBody").innerHTML = L.map(r=>{
+  if(r.t==="na" && r.base===0) return `<tr><td><b>${r.n}</b><div class="who">${r.note}</div></td><td colspan="8" class="who">indisponibil</td></tr>`;
+  const t = tot(r);
+  return `<tr><td><b>${r.n}</b><div class="who">${r.note}</div></td><td class="num">${eur(r.base)}</td><td class="num">${eur(r.tr)}</td><td class="num">${r.ad?eur(r.ad):"—"}</td><td class="num">${r.cb?eur(r.cb):"—"}</td>
+   <td class="num"><b>${eur(t)}</b></td><td class="num">${r.out?eur(t+r.out):"nu se aplică"}</td><td class="num">${r.tranzit}</td><td><span class="risk ${riskCls(r.risk)}">${r.risk}</span></td></tr>`;
+}).join("");
+
+renderCbam();
+</script>
