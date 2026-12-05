@@ -1,6 +1,6 @@
 import type { CarbonClearUiState } from '@carbonclear/shared';
 
-/** Header bar (56px): Synthetic Demo badge, PO #1042 status, Role switcher, Q&A Controls. Owned by Dev 4 (Issue #5). */
+/** Header bar (56px): Synthetic Demo badge, PO #1042 status, Role switcher, Q&A Controls. Owned by Claude 1 Pro (Full-Stack Engineer). */
 export function TopBar({ state }: { state: CarbonClearUiState | null }) {
   return (
     <header className="h-14 border-b border-slate-800 px-4 flex items-center justify-between bg-slate-900">

@@ -10,7 +10,7 @@ export interface InventorySimulationResult {
 /**
  * Deterministic daily inventory simulator (Days 0..horizonDays-1).
  * Arrivals occur at start of day; deficit counts as a downtime day (never negative stock).
- * Owned by Dev 3 (Issue #4).
+ * Owned by Claude 2 Pro (Optimization & Reliability Engineer).
  */
 export function simulateInventory(
   initialStockT: number,

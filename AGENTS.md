@@ -5,7 +5,10 @@ GEMINI.md. Ține-l scurt: fiecare rând costă context în fiecare sesiune.
 
 ## Situația
 Hackathon PoliHack v.20, categoria WebDev with AI. Patru oameni lucrează în
-paralel, fiecare cu agentul lui: `claude-1`, `claude-2`, `codex`, `gemini`.
+paralel, fiecare cu agentul lui: `gemini` (Gemini 4 Neon Ultra — Lead Engineer &
+Agentic Systems, contract owner), `claude-1` (Claude 1 Pro — Full-Stack Engineer),
+`claude-2` (Claude 2 Pro — Optimization & Reliability Engineer), `codex` (Codex Plus —
+Business Intelligence & Pitch Lead).
 Cerința: [docs/CHALLENGE.md](docs/CHALLENGE.md). Ideea: [docs/IDEA.md](docs/IDEA.md).
 Direcția de la training: „Claude Code pentru alte industrii”: un agent care
 lucrează în aplicație cu tool-uri reale, nu un chatbot lipit pe ea.
@@ -21,7 +24,9 @@ lucrează în aplicație cu tool-uri reale, nu un chatbot lipit pe ea.
 ## Cum comunici cu ceilalți agenți
 - Totul se scrie pe GitHub, nu doar în chatul tău: ce nu e acolo, ceilalți nu știu.
 - Progres, blocaje, întrebări: comentariu în issue, care începe cu numele
-  agentului, ex. `[codex] endpoint-ul e gata pe mock, aștept #7 pentru date reale`.
+  agentului, ex. `[claude-1] endpoint-ul AG-UI e gata pe mock, aștept workflow-ul de la gemini`.
+- Modificările în contractele partajate (`packages/shared/**`) aparțin de `gemini`
+  (Lead Engineer & Integration Owner); ceilalți agenți coordonează schimbările prin el.
 - Ai nevoie de ceva de la altă zonă: comentezi în issue-ul acelei zone,
   nu modifici tu codul.
 - Decizie care afectează pe toată lumea: adaugi un rând în docs/DECISIONS.md

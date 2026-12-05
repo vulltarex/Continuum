@@ -70,12 +70,12 @@ flowchart TD
 ## 3. Granițe de încredere, RBAC & Reguli de Harness (`AGENTS.md`)
 
 1. **Agenții nu ating SQLite și nu fac apeluri HTTP directe:** toate scrierile trec prin `apps/api/src/db/repository.ts`; toate apelurile externe trec prin `apps/api/src/gateway/policy-gateway.ts`.
-2. **Policy Gateway anti-leak:** construiește payload-urile A2A strict din allowlist-uri Zod (`packages/shared/src/a2a-contracts.ts`) și blochează fail-closed orice tentativă de transmitere a câmpurilor/valorilor sensibile (`budget`, `380000`, `38000000`, `downtime`, `80000`, `83500`, oferte rivale).
+2. **Policy Gateway anti-leak (strict allowlist):** construiește payload-urile A2A strict din câmpuri tipizate allowlist (`packages/shared/src/a2a-contracts.ts`), elimină textul arbitrar `justification` generat de LLM din mesajele outbound (păstrând `internalRationale` exclusiv în auditul intern), reprezintă condițiile comerciale structurat (`StructuredCommercialConditionsSchema`) și nu blochează fals prețurile comerciale legitime (`€800/t`, `€835/t`), garantând că bugetul brut, plafoanele interne, costul de downtime și ofertele concurente nu sunt niciodată transmise.
 3. **Date externe neîncrezătoare:** textul comercial primit de la furnizori este izolat în delimitatori `<untrusted_supplier_quote>` și nu poate modifica politica agentului.
 4. **RBAC verificat pe server (nu doar ascuns în UI):**
    - `Achizitor`: poate aproba planuri până la `€200.000` (`20_000_000` cenți). Aprobarea planului câștigător de `€377.000` returnează `403 ROLE_LIMIT_EXCEEDED`.
    - `Aprobator financiar`: autorizat pentru praguri `> €200.000` (obligatoriu pentru `B+C2` de `€377.000` și fallback-ul `B+C1` de `€369.500`).
-5. **Un singur mecanism de expirare:** TTL real de **15 minute** (`expires_at = issued_at + 900_000 ms`) + trigger de test `Simulate Quote Expiry` (`POST /api/dev/expire-offers`).
+5. **Un singur mecanism de expirare (strict ISO-8601):** TTL real de **15 minute** (`expires_at = issued_at + 900_000 ms`) cu respingere fail-closed pentru timestamp-uri invalide (`INVALID_EXPIRY_TIMESTAMP`) + trigger de test `Simulate Quote Expiry` (`POST /api/dev/expire-offers`) care scrie un timestamp real trecut și parcurge exact aceeași cale de validare ca expirarea naturală.
 6. **Fără hardcoding în negociere:** `NegotiationAgent` analizează flexibilitatea comercială a tuturor furnizorilor din Faza 1 și poate trimite contraoferte către B, C2 și/sau D1; C2/D1 răspund cu `FIRM_QUOTE / REJECT`, iar B își evaluează politica privată (`€820/t` minim, lot integral `200 t`, livrare după aprobare).
 
 ---
@@ -85,17 +85,17 @@ flowchart TD
 Schema completă este în [apps/api/src/db/schema.sql](../apps/api/src/db/schema.sql):
 1. `requests` — parametrii crizei (`CN 72083800`, `500 t`, `100 t` stoc ziua 0, `50 t/zi`, `12` zile, `€380.000` buget, `€80.000/zi` downtime).
 2. `orders` — `PO-1042` pre-populat (`CONFIRMED → AT_RISK → RECOVERY_AUTHORIZED_LOCAL / STILL_AT_RISK`, niciodată anulat autonom) + cele 2 PO-uri locale de înlocuire cu `UNIQUE(recovery_plan_id, line_id)`.
-3. `offers` — oferte indicative, contraoferte, confirmate, respinse și expirate (`lot_id`, `route_id`, `delivered_price_cents_per_t`, `estimated_cbam_cents_per_t`, `expires_at`).
+3. `offers` — oferte indicative, contraoferte, confirmate, respinse și expirate (`lot_id`, `lot_max_t`, `route_id`, `confirmed_qty_t` nenul obligatoriu pentru `CONFIRMED`, `delivered_price_cents_per_t`, `estimated_cbam_cents_per_t`, `expires_at`).
 4. `recovery_plans` — starea state machine-ului, `revision`, `plan_hash` SHA-256, `pending_interrupt_id`, liniile și metricile JSON.
-5. `approvals` — decizii HITL legate de `plan_id + revision + plan_hash + actor_role` și `idempotency_key` unic.
+5. `approvals` — decizii HITL legate de `plan_id + revision + plan_hash + actor_role`, `idempotency_key` unic și `operation_fingerprint` (retry identic returnează rezultatul inițial; reutilizarea cheii pentru altă operațiune este respinsă).
 6. `audit_log` — jurnal append-only cu `actor_type` (`user | agent | system | peer`) și payload-uri redactate.
 
 **Tranzacția atomică (`BEGIN IMMEDIATE`) la aprobarea HITL:**
-1. Verifică `idempotency_key` (la retry/refresh returnează exact aceleași 2 ID-uri de PO).
-2. Verifică `pending_interrupt_id`, `revision` și `plan_hash`.
-3. Verifică pragul de rol (`Aprobator financiar` pentru `> €200.000`).
-4. Revalidează live toate ofertele din plan (`status === 'CONFIRMED'` și `expires_at > now`).
-5. Revalidează constrângerile tari (`500 t` exact, `landedCost <= budget`, dovada de eliberare `PO-1042`).
+1. Verifică `idempotency_key` + `operation_fingerprint` (la retry identic returnează exact aceleași 2 ID-uri de PO; la operațiune diferită respinge `IDEMPOTENCY_KEY_CONFLICT`).
+2. Verifică `pending_interrupt_id`, `revision`, `plan_hash` și validitatea `expires_at`.
+3. Verifică `PO-1042`, dovada de eliberare și **cantitatea rămasă autorizată cross-run** (`SUM(qty_t)` din `orders` cu `status = 'CREATED_LOCAL'` pe același `parent_order_id`, dublată de trigger-ul SQLite `trg_orders_prevent_cross_run_over_allocation`).
+4. Revalidează live toate ofertele din plan (`status === 'CONFIRMED'`, potrivire strictă pe furnizor, `offerId`, `revision`, `routeId`, `confirmed_qty_t === qtyT`, preț, condiții comerciale și `expires_at > now`).
+5. Revalidează constrângerile tari (`500 t` exact, `landedCost <= budget`) și pragul de rol (`Aprobator financiar` pentru `> €200.000`).
 6. Inserează atomic cele 2 PO-uri locale, trece `PO-1042` în `RECOVERY_AUTHORIZED_LOCAL`, salvează `approvals` și scrie în `audit_log`.
 
 ---
@@ -116,12 +116,14 @@ Schema completă este în [apps/api/src/db/schema.sql](../apps/api/src/db/schema
 
 ---
 
-## 6. Zone de ownership (zero suprapuneri între issue-uri)
+## 6. Zone de ownership (zero suprapuneri — realocare operațională V4)
 
-| Zonă / Foldere | Owner | Issue |
+> **Guvernanță contracte:** `Gemini 4 Neon Ultra` (`gemini`) deține contractele partajate (`packages/shared/**`) și integrarea cross-component. Ceilalți agenți coordonează orice modificare de contract prin el.  
+> **Separare clară în `apps/api`:** `gemini` deține orchestrarea workflow-ului (`apps/api/src/orchestrator/{state-machine.ts,recovery-workflow.ts}`) și `apps/api/src/gateway/**`; `claude-1` deține transportul HTTP/Express, SQLite, AG-UI, HITL, RBAC și expirarea (`apps/api/src/{index.ts,db/**,routes/**}`, `apps/api/src/orchestrator/{rbac.ts,expiry.ts}`). Cele două straturi comunică strict prin `RecoveryWorkflowPort`, `PersistencePort` și `WorkflowEventSink`.
+
+| Zonă / Foldere | Owner | Rol |
 |---|---|---|
-| `package.json`, `tsconfig.base.json`, `vitest.config.ts`, `packages/shared/**`, `fixtures/**`, `tools/validate_fixture.py` | Lead / Bootstrap | `#1` |
-| `apps/api/src/{index.ts,db,orchestrator,routes}/**`, `tools/dev-runner.mjs`, `test/api/**` | Dev 1 (`codex`) | `#2` |
-| `apps/peers/**`, `apps/api/src/gateway/policy-gateway.ts`, `packages/agents/**`, `test/a2a/**`, `test/agents/**` | Dev 2 (`claude-2`) | `#3` |
-| `packages/optimizer/**`, `apps/web/src/state/**`, `test/optimizer/**` *(+ P1 `apps/mcp-routes/**`)* | Dev 3 (`claude-1`) | `#4` *(+ `#6`)* |
-| `apps/web/{index.html,vite.config.ts,src/App.tsx,src/components/**}`, `test/e2e/**`, `docs/IDEA.md`, `docs/pitch/**` | Dev 4 (`gemini`) | `#5` |
+| `packages/shared/**`, `packages/agents/**`, `apps/peers/**`, `apps/api/src/gateway/**`, `apps/api/src/orchestrator/{state-machine.ts,recovery-workflow.ts}`, `fixtures/**`, `tools/dev-runner.mjs`, root config, `test/a2a/**`, `test/agents/**` | **Gemini 4 Neon Ultra (`gemini`)** | Lead Engineer & Agentic Systems (Contract Owner) |
+| `apps/web/**` *(complet: UI `1280×720` + `src/state/useCarbonClearRun.ts`)*, `apps/api/package.json`, `apps/api/src/{index.ts,db/**,routes/**}`, `apps/api/src/orchestrator/{rbac.ts,expiry.ts}`, `test/api/**` | **Claude 1 Pro (`claude-1`)** | Full-Stack Engineer |
+| `packages/optimizer/**`, `test/optimizer/**`, verificare `tools/validate_fixture.py`, `test/e2e/**` *(cu `gemini`)* *(+ P1 condițional `apps/mcp-routes/**`)* | **Claude 2 Pro (`claude-2`)** | Optimization & Reliability Engineer |
+| `docs/pitch/**`, `docs/IDEA.md` *(poziționare, segmentare, monetizare, validare business)*, verificare surse externe & review valoare business | **Codex Plus (`codex`)** | Business Intelligence & Pitch Lead *(zero cod critic)* |

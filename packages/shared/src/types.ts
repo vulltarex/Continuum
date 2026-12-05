@@ -91,8 +91,26 @@ export interface BenchmarkOffer {
 
 export interface OfferConditions {
   requiresFullLotT?: number;
+  commitFullLotT?: number;
   dispatchAfterApproval?: boolean;
   firmQuote?: boolean;
+  preferredEtaDay?: number;
+  validityMinutes?: number;
+}
+
+/**
+ * Explicit binding for a confirmed supplier allocation.
+ * Indicative availability (minT..maxT) MUST NEVER be treated as a confirmed allocation.
+ */
+export interface OfferConfirmationBinding {
+  supplierId: SupplierId;
+  offerId: string;
+  offerRevision: number;
+  routeId: string;
+  confirmedQtyT: number;
+  confirmedPriceCentsPerT: MoneyCents;
+  conditions: OfferConditions;
+  expiresAt: string;
 }
 
 export interface OfferDto {
@@ -107,6 +125,9 @@ export interface OfferDto {
   minT: number;
   maxT: number;
   stepT: number;
+  /** Non-null exact quantity ONLY when status === 'CONFIRMED'. Must be null for indicative/unconfirmed offers. */
+  confirmedQtyT: number | null;
+  confirmation?: OfferConfirmationBinding | null;
   etaDay: number;
   deliveredPriceCentsPerT: MoneyCents;
   estimatedCbamCentsPerT: MoneyCents;
@@ -182,6 +203,8 @@ export interface BargainTarget {
   overageCents: MoneyCents;
   flexibleLines: Array<{
     supplierId: SupplierId;
+    offerId: string;
+    offerRevision: number;
     routeId: string;
     qtyT: number;
     currentPriceCentsPerT: MoneyCents;
@@ -208,6 +231,9 @@ export interface RedactedA2aAuditEntry {
   peerId: SupplierId;
   messageType: string;
   summary: string;
+  /** Exact strict allowlisted wire payload sent/received over A2A. */
   redactedPayload: Record<string, unknown>;
+  /** Internal agent reasoning/justification — stored ONLY in internal audit data, NEVER transmitted over A2A. */
+  internalRationale?: string;
   leakCheckPassed: boolean;
 }

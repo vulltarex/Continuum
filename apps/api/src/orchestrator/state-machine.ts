@@ -2,7 +2,7 @@ import type { RecoveryWorkflowState } from '@carbonclear/shared';
 
 /**
  * Deterministic workflow state machine transitions (V4 Section 10).
- * Owned by Dev 1 (Issue #2).
+ * Owned by Gemini 4 Neon Ultra (Lead Engineer & Agentic Systems).
  */
 export const ALLOWED_TRANSITIONS: Record<RecoveryWorkflowState, RecoveryWorkflowState[]> = {
   DETECTED: ['DIAGNOSING'],

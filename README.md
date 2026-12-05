@@ -68,30 +68,31 @@ flowchart TD
 
 ---
 
-## 4. Structura proiectului & Workflow paralel (4 benzi fără suprapunere)
+## 4. Structura proiectului & Workflow paralel (4 roluri fără suprapunere)
 
 ```text
-├── fixtures/           # Fixture-uri sintetice V4 (buyer_fixture.json, expected_results.json, peers/peer_B|C|D.json)
-├── tools/              # validate_fixture.py (validator Python stdlib) + dev-runner.mjs
+├── fixtures/           # Fixture-uri sintetice V4 (buyer_fixture.json, expected_results.json, peers/peer_B|C|D.json) [Neon]
+├── tools/              # validate_fixture.py [verificat Claude 2] + dev-runner.mjs [Neon]
 ├── packages/
-│   ├── shared/         # Contracte înghețate (types, a2a-contracts, agui-contracts, ports)
-│   ├── optimizer/      # Motor determinist CBAM, stoc 0–11 zile, enumerare planuri, plafon intern [Dev 3]
-│   └── agents/         # 2 roluri LLM (RecoveryAgent, NegotiationAgent) + LlmClient live/replay [Dev 2]
+│   ├── shared/         # Contracte înghețate (types, validation, a2a-contracts, agui-contracts, ports) [Neon — Contract Owner]
+│   ├── optimizer/      # Motor determinist CBAM, stoc 0–11 zile, enumerare planuri, alocări confirmate, plafon intern [Claude 2]
+│   └── agents/         # 2 roluri LLM (RecoveryAgent, NegotiationAgent) + LlmClient live/replay [Neon]
 ├── apps/
-│   ├── api/            # Express :4000, SQLite 6 tabele, Orchestrator, AG-UI 1.0, RBAC [Dev 1] + PolicyGateway [Dev 2]
-│   ├── peers/          # 3 procese A2A v1.0 independente (B :4101, C :4102, D :4103) [Dev 2]
-│   ├── web/            # Control Room React+Vite :5173 (1280×720) [state: Dev 3 · UI: Dev 4]
-│   └── mcp-routes/     # P1 condițional: MCP Apps route visualizer
-└── test/               # Suite automate: optimizer, a2a, privacy-leak, agents, api/hitl, e2e
+│   ├── api/            # Express :4000, SQLite 6 tabele, AG-UI 1.0, RBAC, expiry [Claude 1] · PolicyGateway & RecoveryWorkflow [Neon]
+│   ├── peers/          # 3 procese A2A v1.0 independente (B :4101, C :4102, D :4103) [Neon]
+│   ├── web/            # Control Room React+Vite :5173 (1280×720) + AG-UI client & refresh recovery [Claude 1]
+│   └── mcp-routes/     # P1 condițional: MCP Apps route visualizer (doar după P0 freeze) [Claude 2]
+├── docs/pitch/         # Pitch 6 slide-uri, script 180s, demo narration, Q&A & validare business [Codex]
+└── test/               # Suite automate: a2a/agents [Neon], api [Claude 1], optimizer [Claude 2], e2e [Claude 2 + Neon]
 ```
 
-### Echipa și agenții
-| Agent | Plan | Bandă principală |
+### Echipa și agenții (Realocare operațională V4 — înlocuiește alocarea inițială din documentul V4 înghețat)
+| Agent | Plan | Rol & Bandă principală |
 |---|---|---|
-| `codex` | Codex Plus | **Issue #2:** Backend Orchestrator, SQLite 6 tabele, AG-UI 1.0, RBAC, HITL |
-| `claude-2` | Claude Code Pro | **Issue #3:** 3 Supplier Peers A2A v1.0, Policy Gateway, 2 agenți LLM |
-| `claude-1` | Claude Code Pro | **Issue #4:** Optimizator determinist CBAM/stoc + client AG-UI frontend |
-| `gemini` | Gemini Ultra | **Issue #5 & Arhitectură:** UI Control Room `1280×720`, E2E, `IDEA.md`, Pitch `180s` |
+| `gemini` | Gemini 4 Neon Ultra | **Lead Engineer & Agentic Systems (Contract Owner):** `RecoveryAgent`, `NegotiationAgent`, `LlmClient` live/replay, A2A v1.0 (`@a2a-js/sdk`), 3 Supplier Peers (`B/C/D`), `PolicyGateway`, negociere în 2 faze, orchestrare workflow recuperare, integrare cross-component & `packages/shared` |
+| `claude-1` | Claude 1 Pro | **Full-Stack Engineer:** UI complet Control Room React `1280×720` (`apps/web`), client & server AG-UI 1.0 SSE + reconnect/refresh, Express HTTP API, SQLite 6 tabele & persistență, HITL tranzacțional idempotent, RBAC & expirare oferte |
+| `claude-2` | Claude 2 Pro | **Optimization & Reliability Engineer:** optimizator determinist (`packages/optimizer`), CBAM V4, simulare stoc zilnic, downtime/impact economic, alocări confirmate & fallback-uri, teste matematice de regresie, verificare independentă `validate_fixture.py`, validare E2E cu `gemini` *(P1 condițional: `apps/mcp-routes`)* |
+| `codex` | Codex Plus | **Business Intelligence & Pitch Lead:** research de piață & competiție, poziționare bazată pe dovezi, segmentare clienți, model de business & monetizare, pitch 6 slide-uri, script 180s & narațiune demo, pregătire Q&A juriu, verificare surse & review de valoare business *(fără ownership pe calea critică de cod)* |
 
 ---
 
@@ -101,13 +102,15 @@ flowchart TD
 # 1. Validare matematică independentă a fixture-urilor V4 (zero dependențe externe)
 python tools/validate_fixture.py
 
-# 2. Instalare dependențe monorepo (Node >= 24.14)
-npm install
+# 2. Instalare reproductibilă a dependențelor monorepo (Node >= 24.14, folosește package-lock.json)
+npm ci
 
-# 3. Pornire stack local (peers B/C/D + api :4000 + web :5173)
+# 3. Opțional: copiază .env.example în .env (încărcat automat de tools/dev-runner.mjs)
+# 4. Pornire stack local (peers B/C/D + api :4000 + web :5173)
 npm run dev
 
-# 4. Rulare teste automate
+# 5. Verificare tipuri TypeScript & teste automate
+npm run typecheck
 npm test
 ```
 

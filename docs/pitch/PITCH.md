@@ -1,6 +1,7 @@
 # CarbonClear — Pitch & 180-Second Live Demo Script
 
 **Pitch:** *CarbonClear keeps factories running — within budget, including the cost of carbon.*  
+**Owner:** Codex Plus (`codex`) — Business Intelligence & Pitch Lead  
 **Target viewport:** `1280×720` projector · **Hard cap:** `180 seconds` (3 minutes)
 
 ---

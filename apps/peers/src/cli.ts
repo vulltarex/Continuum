@@ -1,6 +1,6 @@
 /**
  * Launches one isolated A2A v1.0 supplier peer process (B :4101, C :4102, or D :4103).
- * Loads ONLY fixtures/peers/peer_<ID>.json. Owned by Dev 2 (Issue #3).
+ * Loads ONLY fixtures/peers/peer_<ID>.json. Owned by Gemini 4 Neon Ultra (Lead Engineer & Agentic Systems).
  */
 import { startPeerServer } from './server.js';
 

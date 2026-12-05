@@ -1,6 +1,6 @@
 import type { CarbonClearUiState } from '@carbonclear/shared';
 
-/** Live AG-UI step timeline + redacted A2A discovery/bargaining feed. Owned by Dev 4 (Issue #5). */
+/** Live AG-UI step timeline + redacted A2A discovery/bargaining feed. Owned by Claude 1 Pro (Full-Stack Engineer). */
 export function AgentTimelineFeed({ state }: { state: CarbonClearUiState | null }) {
   return (
     <div className="rounded-lg border border-slate-800 bg-slate-900 p-3 text-sm flex-1">

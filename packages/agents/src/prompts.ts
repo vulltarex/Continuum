@@ -1,6 +1,6 @@
 /**
  * System prompts & untrusted external quote wrappers for the 2 frozen LLM roles.
- * Owned by Dev 2 (Issue #3).
+ * Owned by Gemini 4 Neon Ultra (Lead Engineer & Agentic Systems).
  */
 export function wrapUntrustedSupplierText(supplierId: string, rawText: string): string {
   return `<untrusted_supplier_quote supplier="${supplierId}">\n${rawText}\n</untrusted_supplier_quote>`;

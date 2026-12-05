@@ -8,7 +8,7 @@ import type {
 
 /**
  * Frontend AG-UI 1.0 SSE client (@ag-ui/client HttpAgent) + reload hydration hook.
- * Owned by Dev 3 (Issue #4).
+ * Owned by Claude 1 Pro (Full-Stack Engineer).
  */
 export function useCarbonClearRun(): UseCarbonClearRunReturn {
   const [state] = useState<CarbonClearUiState | null>(null);
@@ -22,16 +22,16 @@ export function useCarbonClearRun(): UseCarbonClearRunReturn {
     error,
     pendingInterrupt,
     async triggerRecovery(_rawNotice: string, _actorRole: DemoRole) {
-      throw new Error('TODO(Issue #4 · Dev 3): connect POST /ag-ui/run via @ag-ui/client');
+      throw new Error('TODO(Claude 1 Pro): connect POST /ag-ui/run via @ag-ui/client');
     },
     async submitApproval(_decision: 'APPROVED' | 'REJECTED', _reason?: string) {
-      throw new Error('TODO(Issue #4 · Dev 3): send AG-UI resume[] payload');
+      throw new Error('TODO(Claude 1 Pro): send AG-UI resume[] payload');
     },
     async submitClarification(_clarificationText: string) {
-      throw new Error('TODO(Issue #4 · Dev 3): send NEEDS_CLARIFICATION resume payload');
+      throw new Error('TODO(Claude 1 Pro): send NEEDS_CLARIFICATION resume payload');
     },
     async refreshState() {
-      throw new Error('TODO(Issue #4 · Dev 3): hydrate snapshot from GET /api/state');
+      throw new Error('TODO(Claude 1 Pro): hydrate snapshot from GET /api/state');
     },
   };
 }

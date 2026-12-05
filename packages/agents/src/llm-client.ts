@@ -1,7 +1,7 @@
 /**
  * Provider-agnostic LLM tool-calling abstraction supporting live Gemini (@google/genai)
  * and explicitly badged REPLAY MODE for deterministic CI & offline backup.
- * Owned by Dev 2 (Issue #3).
+ * Owned by Gemini 4 Neon Ultra (Lead Engineer & Agentic Systems).
  */
 export type LlmMode = 'LIVE' | 'REPLAY';
 

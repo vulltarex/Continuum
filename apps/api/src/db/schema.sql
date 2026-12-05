@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS orders (
   request_id TEXT NOT NULL REFERENCES requests(id),
   supplier_id TEXT NOT NULL,
   route_id TEXT,
-  qty_t INTEGER NOT NULL,
+  qty_t INTEGER NOT NULL CHECK (qty_t > 0),
   unit_price_cents INTEGER NOT NULL,
   cbam_cents_per_t INTEGER NOT NULL DEFAULT 0,
   total_landed_cents INTEGER NOT NULL,
@@ -50,10 +50,12 @@ CREATE TABLE IF NOT EXISTS offers (
   rfq_id TEXT NOT NULL,
   supplier_id TEXT NOT NULL,
   lot_id TEXT NOT NULL,
+  lot_max_t INTEGER NOT NULL,
   route_id TEXT NOT NULL,
   revision INTEGER NOT NULL,
   min_t INTEGER NOT NULL,
   max_t INTEGER NOT NULL,
+  confirmed_qty_t INTEGER,
   eta_day INTEGER NOT NULL,
   delivered_price_cents_per_t INTEGER NOT NULL,
   estimated_cbam_cents_per_t INTEGER NOT NULL,
@@ -68,7 +70,16 @@ CREATE TABLE IF NOT EXISTS offers (
   ),
   issued_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
-  source_peer_url TEXT NOT NULL
+  source_peer_url TEXT NOT NULL,
+  CHECK (
+    status != 'CONFIRMED' OR (
+      confirmed_qty_t IS NOT NULL
+      AND confirmed_qty_t > 0
+      AND confirmed_qty_t >= min_t
+      AND confirmed_qty_t <= max_t
+      AND confirmed_qty_t <= lot_max_t
+    )
+  )
 );
 
 -- 4. Recovery workflow state, revision hash, winning & fallback plans
@@ -98,7 +109,7 @@ CREATE TABLE IF NOT EXISTS recovery_plans (
   updated_at TEXT NOT NULL
 );
 
--- 5. Revision-bound HITL approval decisions with idempotency lock
+-- 5. Revision-bound HITL approval decisions with idempotency lock & operation fingerprint
 CREATE TABLE IF NOT EXISTS approvals (
   id TEXT PRIMARY KEY,
   plan_id TEXT NOT NULL REFERENCES recovery_plans(id),
@@ -109,6 +120,7 @@ CREATE TABLE IF NOT EXISTS approvals (
   decision TEXT NOT NULL CHECK (decision IN ('APPROVED', 'REJECTED')),
   reason TEXT,
   idempotency_key TEXT NOT NULL UNIQUE,
+  operation_fingerprint TEXT NOT NULL,
   created_order_ids_json TEXT NOT NULL,
   decided_at TEXT NOT NULL
 );
@@ -126,6 +138,27 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at TEXT NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_orders_parent_status ON orders(parent_order_id, status);
 CREATE INDEX IF NOT EXISTS idx_offers_run_supplier ON offers(run_id, supplier_id, status);
 CREATE INDEX IF NOT EXISTS idx_plans_thread ON recovery_plans(thread_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_run ON audit_log(run_id, id ASC);
+
+-- Cross-run database guard preventing cumulative replacement orders from exceeding original PO quantity.
+CREATE TRIGGER IF NOT EXISTS trg_orders_prevent_cross_run_over_allocation
+BEFORE INSERT ON orders
+WHEN NEW.status = 'CREATED_LOCAL' AND NEW.parent_order_id IS NOT NULL
+BEGIN
+  SELECT CASE
+    WHEN (
+      SELECT COALESCE(SUM(qty_t), 0)
+      FROM orders
+      WHERE parent_order_id = NEW.parent_order_id
+        AND status = 'CREATED_LOCAL'
+    ) + NEW.qty_t > (
+      SELECT qty_t
+      FROM orders
+      WHERE id = NEW.parent_order_id
+    )
+    THEN RAISE(ABORT, 'CROSS_RUN_OVER_ALLOCATION: replacement orders exceed original PO quantity')
+  END;
+END;

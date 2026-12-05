@@ -9,7 +9,7 @@ import { useCarbonClearRun } from './state/useCarbonClearRun.js';
 
 /**
  * CarbonClear 1280×720 Projector-First Control Room Shell.
- * Owned by Dev 4 (Issue #5). Consumes useCarbonClearRun (Dev 3 · Issue #4).
+ * Owned by Claude 1 Pro (Full-Stack Engineer).
  */
 export function App() {
   const session = useCarbonClearRun();

@@ -3,7 +3,7 @@ import type { DemoRole, MoneyCents } from '@carbonclear/shared';
 /**
  * Server-side RBAC enforcement (AGENTS.md Harness Rule #4).
  * Achizitor may approve up to €200,000; plans above €200,000 require Aprobator financiar.
- * Owned by Dev 1 (Issue #2).
+ * Owned by Claude 1 Pro (Full-Stack Engineer).
  */
 export const ACHIZITOR_APPROVAL_LIMIT_CENTS: MoneyCents = 20_000_000;
 

@@ -2,7 +2,8 @@
 
 **PoliHack v.20 (WebDev with AI) · Frozen V4 Implementation Blueprint · 5 December 2026**  
 **Source of Truth:** [`research/carbonclear_final_model_v4_pe_cerinta.md`](../research/carbonclear_final_model_v4_pe_cerinta.md) · [`docs/CHALLENGE.md`](./CHALLENGE.md) · [`AGENTS.md`](../AGENTS.md)  
-**Team Execution Lanes:** 4 Parallel Developers/Agents (`codex`, `claude-1`, `claude-2`, `gemini`)  
+**Team Execution Lanes:** 4 Parallel Agents — **Gemini 4 Neon Ultra** (`gemini`, Lead Engineer & Agentic Systems / Contract Owner), **Claude 1 Pro** (`claude-1`, Full-Stack Engineer), **Claude 2 Pro** (`claude-2`, Optimization & Reliability Engineer), **Codex Plus** (`codex`, Business Intelligence & Pitch Lead)  
+**Operational Supersession Note:** This updated team ownership matrix explicitly supersedes the earlier team allocation in [`research/carbonclear_final_model_v4_pe_cerinta.md`](../research/carbonclear_final_model_v4_pe_cerinta.md) (recorded in [`docs/DECISIONS.md`](./DECISIONS.md)) while preserving the frozen V4 Final document byte-for-byte.  
 **Pitch:** *"CarbonClear keeps factories running — within budget, including the cost of carbon."*
 
 > **Branch `guse` Sync Status:**  
@@ -118,7 +119,7 @@ Verified against the local workspace (`Node v24.14.0`, `npm 11.9.0`, `Python 3.1
 ### Architectural Security & Harness Invariants
 1. **Agents Cannot Touch SQLite Directly:** `packages/agents` has zero database imports. Every mutation passes through `apps/api/src/db/` repositories invoked by the deterministic Orchestrator.
 2. **Agents Cannot Access the Network Directly:** `packages/agents` has zero `fetch` / `ClientFactory` imports. All outbound A2A calls execute through `PolicyGateway`, which constructs payloads from strict Zod allowlists.
-3. **Outbound Privacy / Leak Prevention:** `PolicyGateway` rejects and throws `POLICY_LEAK_BLOCKED` if any outbound A2A payload stringified JSON contains `budget`, `380000`, `38000000`, `downtime`, `80000`, `8000000`, `internal_ceiling`, `83500`, or rival supplier identifiers/prices.
+3. **Outbound Privacy / Leak Prevention:** `PolicyGateway` constructs outbound A2A payloads strictly via allowlisted typed builders (`packages/shared/src/a2a-contracts.ts`), eliminates arbitrary LLM-generated outbound `justification` prose (retaining `internalRationale` exclusively in internal audit records), represents commercial conditions using structured validated fields (`StructuredCommercialConditionsSchema`), and never falsely rejects legitimate numeric commercial prices (e.g. `€800/t`, `€835/t`) while guaranteeing raw budget, internal negotiation ceilings, downtime costs, and competitor offers are never transmitted.
 4. **Untrusted External Input:** Supplier text (`commercial_terms_text`, counteroffer notes) is persisted and wrapped inside untrusted data delimiters (`<untrusted_supplier_quote>`) before entering `NegotiationAgent`'s prompt context — never treated as system instructions.
 5. **Server-Side RBAC Caps:** Demo authentication uses signed/scoped session headers (`x-demo-actor-id`, `x-demo-role`), validated on every approval request:
    - `Achizitor` (`procurement_mgr`): can edit demo scenarios within policy, trigger recovery, inspect offers, and approve plans up to **`€200,000`** (`20_000_000` cents). Attempting to approve the `€377,000` plan as `Achizitor` is **rejected on the server (`403 ROLE_LIMIT_EXCEEDED`)**.
@@ -140,16 +141,17 @@ Verified against the local workspace (`Node v24.14.0`, `npm 11.9.0`, `Python 3.1
 
 ## 4. Monorepo Directory Structure & Zero-Overlap Ownership
 
-Each top-level folder maps cleanly to an exclusive issue owner so all 4 developers work in parallel with zero merge conflicts:
+Each folder and module maps cleanly to an exclusive owner so all 4 agents work concurrently with zero merge conflicts. **Gemini 4 Neon Ultra (`gemini`) owns shared contract changes (`packages/shared/**`); other agents must coordinate contract changes through the integration owner.**
 
 ```text
 carbonclear/
-├── package.json                        # [Issue #1 · Bootstrap] npm workspaces + scripts
-├── tsconfig.base.json                  # [Issue #1 · Bootstrap] shared strict TS config
-├── vitest.config.ts                    # [Issue #1 · Bootstrap] workspace test config
-├── .env.example                        # [Issue #1 · Bootstrap] GEMINI_API_KEY, LLM_MODE, ports
+├── package.json                        # [Neon — Lead & Contract Owner] npm workspaces + scripts
+├── package-lock.json                   # [Neon — Lead & Contract Owner] reproducible lockfile (npm ci)
+├── tsconfig.base.json                  # [Neon — Lead & Contract Owner] shared strict TS config
+├── vitest.config.ts                    # [Neon — Lead & Contract Owner] workspace test config
+├── .env.example                        # [Neon — Lead & Contract Owner] GEMINI_API_KEY, LLM_MODE, ports
 │
-├── fixtures/                           # [Issue #1 · Bootstrap] V4 synthetic reference data
+├── fixtures/                           # [Neon — Lead & Contract Owner] V4 synthetic reference data
 │   ├── buyer_fixture.json              # PO #1042, budget €380k, benchmark A, default & ambiguous notices
 │   ├── expected_results.json           # Exact V4 cents/EUR truth table for CI & Python validator
 │   └── peers/                          # Isolated per-process peer configs (NEVER shipped to web/api)
@@ -158,29 +160,30 @@ carbonclear/
 │       └── peer_D.json                 # Non-EU BOF default: 300t, D1 Day 5 €665, CBAM €65
 │
 ├── tools/
-│   ├── validate_fixture.py             # [Issue #1 · Bootstrap] Stdlib Python V4 arithmetic truth check
-│   └── dev-runner.mjs                  # [Issue #2 · Dev 1] Launches peers B/C/D + api + web concurrently
+│   ├── validate_fixture.py             # [Verified by Claude 2 Pro] Stdlib Python V4 arithmetic truth check
+│   └── dev-runner.mjs                  # [Neon — Lead & Integration] Loads .env + launches peers B/C/D + api + web
 │
 ├── packages/
-│   ├── shared/                         # [Issue #1 · Bootstrap] Frozen DTOs, Zod schemas, Port interfaces
+│   ├── shared/                         # [Neon — Contract Owner] Frozen DTOs, validation, Zod schemas, Port interfaces
 │   │   ├── package.json
 │   │   └── src/
 │   │       ├── index.ts
-│   │       ├── types.ts                # MoneyCents, RequestConfig, OfferDto, EvaluatedPlan, UiState
-│   │       ├── a2a-contracts.ts        # Zod schemas for rfq.discovery, quote.indicative, quote.counteroffer, quote.confirm
+│   │       ├── types.ts                # MoneyCents, RequestConfig, OfferDto + OfferConfirmationBinding, EvaluatedPlan
+│   │       ├── validation.ts           # Single-clock 15m TTL ISO validation + confirmed offer quantity/route binding
+│   │       ├── a2a-contracts.ts        # Strict allowlisted A2A schemas, structured conditions & builders
 │   │       ├── agui-contracts.ts       # CarbonClearUiState snapshot & HITL interrupt/resume payload types
-│   │       └── ports.ts                # OptimizerPort, PolicyGatewayPort, AgentRuntimePort
+│   │       └── ports.ts                # OptimizerPort, PolicyGatewayPort, AgentRuntimePort, PersistencePort, RecoveryWorkflowPort, WorkflowEventSink
 │   │
-│   ├── optimizer/                      # [Issue #4 · Dev 3] 100% deterministic math & CBAM engine
+│   ├── optimizer/                      # [Claude 2 Pro — Optimization & Reliability] 100% deterministic math & CBAM engine
 │   │   ├── package.json
 │   │   └── src/
 │   │       ├── index.ts
 │   │       ├── inventory.ts            # Days 0-11 simulation (50t/day, deficit detection, buffer)
 │   │       ├── cbam.ts                 # Deterministic 2026 CBAM lookup (€0/€25/€65) + ex-CBAM counterfactual
-│   │       ├── planner.ts              # Enumerates <=2 suppliers, 1 route/supplier, shared lotId guard, 3 flags
+│   │       ├── planner.ts              # Enumerates <=2 suppliers, 1 route/supplier, shared lotId guard, confirmed binding, 3 flags
 │   │       └── bargaining-targets.ts   # Internal per-line max allowable price (e.g. B <= €835/t)
 │   │
-│   └── agents/                         # [Issue #3 · Dev 2] 2 LLM Roles + Replay/Live Adapter
+│   └── agents/                         # [Neon — Lead Engineer & Agentic Systems] 2 LLM Roles + Replay/Live Adapter
 │       ├── package.json
 │       └── src/
 │           ├── index.ts
@@ -190,39 +193,40 @@ carbonclear/
 │           └── prompts.ts              # Strict system prompts + untrusted-data XML delimiters
 │
 ├── apps/
-│   ├── api/                            # [Issue #2 · Dev 1] Core Orchestrator, AG-UI 1.0, 6-table SQLite & Gateway
-│   │   ├── package.json
+│   ├── api/                            # Split strictly between Claude 1 Pro (Transport/DB/AG-UI/HITL) & Neon (Workflow/Gateway)
+│   │   ├── package.json                # [Claude 1 Pro]
 │   │   └── src/
-│   │       ├── index.ts                # Express bootstrap (:4000) + startup seed
-│   │       ├── db/
-│   │       │   ├── schema.sql          # Exact 6 SQLite tables
+│   │       ├── index.ts                # [Claude 1 Pro] Express bootstrap (:4000) + startup seed + wiring
+│   │       ├── db/                     # [Claude 1 Pro] SQLite 6 tables & transactional persistence
+│   │       │   ├── schema.sql          # Exact 6 SQLite tables + confirmed_qty_t + operation_fingerprint + cross-run trigger
 │   │       │   ├── connection.ts       # node:sqlite DatabaseSync + WAL + migration/seed
-│   │       │   └── repository.ts       # Transactional queries, PO idempotent creation, audit_log
-│   │       ├── gateway/                # [Owned by Dev 2 / Issue #3] PolicyGateway + @a2a-js/sdk client
-│   │       │   └── policy-gateway.ts   # Outbound allowlist builder, leak assertions, parallel A2A dispatch
+│   │       │   └── repository.ts       # PersistencePort + BEGIN IMMEDIATE HITL & cross-run idempotency
+│   │       ├── gateway/                # [Neon — Lead Engineer & Agentic Systems] PolicyGateway + @a2a-js/sdk client
+│   │       │   └── policy-gateway.ts   # Strict allowlist outbound builders, internal audit split, parallel A2A dispatch
 │   │       ├── orchestrator/
-│   │       │   ├── state-machine.ts    # DETECTED -> ... -> AWAITING_APPROVAL -> COMMITTED_LOCAL
-│   │       │   ├── expiry.ts           # 15-min TTL checker + Simulate Quote Expiry mutation
-│   │       │   └── rbac.ts             # Server-side Achizitor (<=€200k) vs Aprobator financiar enforcement
-│   │       └── routes/
-│   │           ├── agui.ts             # POST /ag-ui/run (EventEncoder SSE + interrupt/resume)
+│   │       │   ├── state-machine.ts    # [Neon] DETECTED -> ... -> AWAITING_APPROVAL -> COMMITTED_LOCAL transitions
+│   │       │   ├── recovery-workflow.ts# [Neon] RecoveryWorkflowPort: diagnosis, discovery, optimization, bargaining, confirmation
+│   │       │   ├── expiry.ts           # [Claude 1 Pro] Strict single-clock 15-min TTL + Simulate Quote Expiry mutation
+│   │       │   └── rbac.ts             # [Claude 1 Pro] Server-side Achizitor (<=€200k) vs Aprobator financiar enforcement
+│   │       └── routes/                 # [Claude 1 Pro] HTTP & AG-UI transport
+│   │           ├── agui.ts             # POST /ag-ui/run (EventEncoder SSE + WorkflowEventSink + HITL interrupt/resume)
 │   │           └── api.ts              # /api/health, /api/state, /api/dev/scenario, /api/dev/expire-offers, /api/dev/reset
 │   │
-│   ├── peers/                          # [Issue #3 · Dev 2] 3 Independent A2A v1.0 Processes
+│   ├── peers/                          # [Neon — Lead Engineer & Agentic Systems] 3 Independent A2A v1.0 Processes
 │   │   ├── package.json
 │   │   └── src/
 │   │       ├── cli.ts                  # Boots peer B (:4101), C (:4102), or D (:4103) from isolated JSON
 │   │       ├── server.ts               # @a2a-js/sdk A2AExpressApp (AgentCard + JSON-RPC SendMessage)
-│   │       └── policy-engine.ts        # Private peer evaluation (min price, full-lot rule, firm quotes)
+│   │       └── policy-engine.ts        # Private peer evaluation (min price, full-lot rule, firm quotes, route confirmations)
 │   │
-│   ├── web/                            # [AG-UI hook: Dev 3 #4 · UI components: Dev 4 #5]
+│   ├── web/                            # [Claude 1 Pro — Full-Stack Engineer] Complete Control Room UI + AG-UI client
 │   │   ├── package.json
 │   │   ├── index.html
 │   │   ├── vite.config.ts              # Proxy /ag-ui & /api -> http://localhost:4000
 │   │   └── src/
-│   │       ├── state/                  # [Issue #4 · Dev 3] AG-UI SSE client, reconnect, interrupt resume
+│   │       ├── state/                  # AG-UI SSE client, reconnect, refresh hydration, interrupt resume
 │   │       │   └── useCarbonClearRun.ts
-│   │       └── components/             # [Issue #5 · Dev 4] 1280x720 Control Room UI
+│   │       └── components/             # 1280x720 projector-ready Control Room UI
 │   │           ├── TopBar.tsx
 │   │           ├── IncidentPanel.tsx
 │   │           ├── AgentTimelineFeed.tsx
@@ -231,27 +235,30 @@ carbonclear/
 │   │           ├── HitlApprovalCard.tsx
 │   │           └── AuditDrawer.tsx
 │   │
-│   └── mcp-routes/                     # [Issue #6 · P1 CONDITIONAL ONLY] MCP Apps route risk visualizer
+│   └── mcp-routes/                     # [Claude 2 Pro — P1 CONDITIONAL ONLY] MCP Apps route risk visualizer (deferred past P0)
 │
 ├── test/                               # Parallel test suites mapped to owners
-│   ├── optimizer/optimizer.test.ts     # [Issue #4 · Dev 3]
-│   ├── a2a/protocol.test.ts            # [Issue #3 · Dev 2]
-│   ├── a2a/privacy-leak.test.ts        # [Issue #3 · Dev 2]
-│   ├── agents/bargaining.test.ts       # [Issue #3 · Dev 2]
-│   ├── api/hitl-idempotency.test.ts    # [Issue #2 · Dev 1]
-│   └── e2e/recovery-flow.test.ts       # [Issue #5 · Dev 4]
+│   ├── a2a/protocol.test.ts            # [Neon]
+│   ├── a2a/privacy-leak.test.ts        # [Neon]
+│   ├── agents/bargaining.test.ts       # [Neon]
+│   ├── api/hitl-idempotency.test.ts    # [Claude 1 Pro]
+│   ├── optimizer/optimizer.test.ts     # [Claude 2 Pro]
+│   └── e2e/recovery-flow.test.ts       # [Claude 2 Pro + Neon Integration Owner]
 │
 └── docs/
     ├── CHALLENGE.md                    # Existing
     ├── DECISIONS.md                    # Existing (append-only)
-    ├── IDEA.md                         # [Issue #5 · Dev 4] Complete Capability Mapping, Purpose, Interoperability
+    ├── IDEA.md                         # [Codex Plus — Business Intelligence & Pitch Lead] Purpose, positioning, validation
     ├── ARCHITECTURE_AND_IMPLEMENTATION_PLAN.md  # This document
-    └── pitch/                          # [Issue #5 · Dev 4] 6-slide deck notes + 180s script + Q&A playbook
+    └── pitch/                          # [Codex Plus — Business Intelligence & Pitch Lead] 6-slide deck, 180s script, Q&A playbook
 ```
 
-> **Clean Boundary Note inside `apps/api` and `apps/web`:**  
-> - In `apps/api`: Dev 2 owns `apps/api/src/gateway/policy-gateway.ts` exclusively; Dev 1 owns the rest of `apps/api/src/`. They integrate strictly via `PolicyGatewayPort` exported by `packages/shared`.  
-> - In `apps/web`: Dev 3 owns `apps/web/src/state/useCarbonClearRun.ts` exclusively; Dev 4 owns `apps/web/src/components/*` and `App.tsx`. They integrate strictly via the `UseCarbonClearRunReturn` interface exported by `useCarbonClearRun.ts`.
+> **Clean File-Level Boundary inside `apps/api` (Neon vs. Claude 1 Pro):**  
+> - **Gemini 4 Neon Ultra (`gemini`)** owns `apps/api/src/gateway/policy-gateway.ts`, `apps/api/src/orchestrator/state-machine.ts`, and `apps/api/src/orchestrator/recovery-workflow.ts` exclusively.  
+> - **Claude 1 Pro (`claude-1`)** owns `apps/api/package.json`, `apps/api/src/index.ts`, `apps/api/src/db/**`, `apps/api/src/routes/**`, `apps/api/src/orchestrator/rbac.ts`, and `apps/api/src/orchestrator/expiry.ts` exclusively.  
+> - They integrate strictly through `RecoveryWorkflowPort`, `PersistencePort`, `WorkflowEventSink`, and `PolicyGatewayPort` exported by `packages/shared`. Neither edits the other's files.  
+> - **Claude 1 Pro** owns the entire `apps/web/**` workspace (both `src/state/useCarbonClearRun.ts` and all React components).  
+> - **Codex Plus (`codex`)** owns market research verification, positioning, business model, `docs/pitch/**`, and business value review — never critical-path application code.
 
 ---
 
@@ -312,10 +319,12 @@ CREATE TABLE IF NOT EXISTS offers (
   rfq_id TEXT NOT NULL,
   supplier_id TEXT NOT NULL,                    -- 'B', 'C', 'D'
   lot_id TEXT NOT NULL,                         -- 'B-LOT-2026', 'C-LOT-EAF-2026', 'D-LOT-BOF-2026'
+  lot_max_t INTEGER NOT NULL,                   -- Shared lot capacity ceiling
   route_id TEXT NOT NULL,                       -- 'B1', 'C1', 'C2', 'D1'
   revision INTEGER NOT NULL,
   min_t INTEGER NOT NULL,
   max_t INTEGER NOT NULL,
+  confirmed_qty_t INTEGER,                      -- Non-null exact confirmed qty ONLY when status='CONFIRMED'
   eta_day INTEGER NOT NULL,
   delivered_price_cents_per_t INTEGER NOT NULL, -- Transport already included
   estimated_cbam_cents_per_t INTEGER NOT NULL,
@@ -330,7 +339,13 @@ CREATE TABLE IF NOT EXISTS offers (
   ),
   issued_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,                     -- issued_at + 15 minutes (real ISO timestamp)
-  source_peer_url TEXT NOT NULL
+  source_peer_url TEXT NOT NULL,
+  CHECK (
+    status != 'CONFIRMED' OR (
+      confirmed_qty_t IS NOT NULL AND confirmed_qty_t > 0
+      AND confirmed_qty_t >= min_t AND confirmed_qty_t <= max_t AND confirmed_qty_t <= lot_max_t
+    )
+  )
 );
 
 -- 4. Recovery workflow state, revision hash, winning & fallback plans
@@ -371,6 +386,7 @@ CREATE TABLE IF NOT EXISTS approvals (
   decision TEXT NOT NULL CHECK (decision IN ('APPROVED', 'REJECTED')),
   reason TEXT,
   idempotency_key TEXT NOT NULL UNIQUE,
+  operation_fingerprint TEXT NOT NULL,          -- SHA-256 binding key to exact plan/rev/hash/decision/role
   created_order_ids_json TEXT NOT NULL,         -- Returned verbatim on duplicate retry/refresh
   decided_at TEXT NOT NULL
 );
@@ -412,18 +428,18 @@ Recovery Workflow Lifecycle:
 
 When `POST /ag-ui/run` receives `resume: [{ interruptId, status: "resolved", payload: { decision, idempotencyKey, actorId, actorRole } }]`, `apps/api` executes a single atomic `node:sqlite` `BEGIN IMMEDIATE` transaction:
 
-1. **Idempotency Replay Check:** Query `approvals WHERE idempotency_key = ?`. If present, immediately commit read-only and return the exact previously persisted `created_order_ids_json` and snapshot (ensuring retry/refresh never creates duplicate local orders).
-2. **Interrupt & Revision Binding Check:** Verify `recovery_plans.pending_interrupt_id === interruptId`, `state === 'AWAITING_APPROVAL'`, `revision === expectedRevision`, and `plan_hash === expectedPlanHash`. On mismatch → abort & emit `PLAN_REVISION_STALE` (transition to `DISCOVERY` if offers mutated).
-3. **Server-Side RBAC Check:** Compute `winningPlan.landedCostCents`. If `landedCostCents > 20_000_000` (`€200,000`) and `actorRole !== 'Aprobator financiar'` → abort with `403 ROLE_LIMIT_EXCEEDED` and record an `audit_log` denial event.
-4. **Live Expiry & Offer Confirmation Check:** Query all `offers` referenced by `winningPlan.lines`. Assert every offer has `status === 'CONFIRMED'`, `new Date(offer.expires_at).getTime() > Date.now()`, and `offer.delivered_price_cents_per_t` matches `winningPlan.lines`. If any offer expired → mark offer `EXPIRED`, update plan state back toward `DISCOVERY` (with diagnostic `QUOTE_EXPIRED`), and fail the approval cleanly.
-5. **Hard Constraint Revalidation:** Recompute `sum(qty_t) === 500`, `sum(lineTotalCents) <= request.budget_cents`, and verify `PO #1042` has valid `release_evidence_json` covering `500 t`.
+1. **Idempotency Replay & Operation Fingerprint Check:** Query `approvals WHERE idempotency_key = ?`. Compute SHA-256 `operation_fingerprint` over `{ planId, interruptId, expectedRevision, expectedPlanHash, decision, actorRole }`. If present with identical fingerprint, return the exact previously persisted `created_order_ids_json` (`alreadyCommitted: true`); if fingerprint differs, abort with `IDEMPOTENCY_KEY_CONFLICT`.
+2. **Interrupt, Revision & Expiry Binding Check:** Verify `recovery_plans.pending_interrupt_id === interruptId`, `state === 'AWAITING_APPROVAL'`, `revision === expectedRevision`, `plan_hash === expectedPlanHash`, and strictly validate `plan.expires_at` (`INVALID_EXPIRY_TIMESTAMP` / `QUOTE_EXPIRED`).
+3. **Original PO & Cross-Run Remaining Quantity Check:** Verify `PO #1042` exists with verified `release_evidence_json`. Sum all already-committed `CREATED_LOCAL` replacement orders for `parent_order_id = 'ord-po-1042'` across **all** `recovery_plan_id`s (`SUM(qty_t)`) and assert `planTotalQtyT <= remainingAuthorizedQtyT` (reinforced by SQLite trigger `trg_orders_prevent_cross_run_over_allocation` — zero extra tables).
+4. **Live Offer Confirmation Binding Check:** Query all `offers` referenced by `winningPlan.lines`. Assert every offer binds strictly to supplier, `offerId`, `revision`, `routeId`, exact `confirmed_qty_t === qtyT`, confirmed price, satisfied commercial conditions, and valid unexpired `expires_at` via single-clock `assertOfferNotExpired`.
+5. **Hard Constraint & Server-Side RBAC Revalidation:** Recompute `sum(qty_t) === 500` and `sum(lineLandedCents) <= request.budget_cents` directly from confirmed DB offers. Enforce `Aprobator financiar` for totals `> €200,000` (`403 ROLE_LIMIT_EXCEEDED` for `Achizitor`).
 6. **Atomic Local Order Creation + Audit:**
-   - If `decision === 'REJECTED'`: update `recovery_plans.state = 'REJECTED'`, update `PO #1042` to `STILL_AT_RISK`, insert `approvals`, append `audit_log`.
+   - If `decision === 'REJECTED'`: update `recovery_plans.state = 'REJECTED'`, update `PO #1042` to `STILL_AT_RISK`, insert `approvals` with `operation_fingerprint`, append `audit_log`.
    - If `decision === 'APPROVED'`:
-     - Insert the 2 replacement orders into `orders` (`PO-1042-R<rev>-1` for `200 t` Peer B, `PO-1042-R<rev>-2` for `300 t` Peer C2) with `status = 'CREATED_LOCAL'`, `parent_order_id = 'PO-1042'`, `recovery_plan_id`, `line_id` (enforcing `UNIQUE(recovery_plan_id, line_id)`).
+     - Insert the 2 replacement orders into `orders` (`PO-1042-R<rev>-1` for `200 t` Peer B, `PO-1042-R<rev>-2` for `300 t` Peer C2) with `status = 'CREATED_LOCAL'`, `parent_order_id = 'ord-po-1042'`, `recovery_plan_id`, `line_id` (enforcing `UNIQUE(recovery_plan_id, line_id)` + cross-run trigger).
      - Update `PO #1042` status to `RECOVERY_AUTHORIZED_LOCAL` (without cancelling it).
      - Update `recovery_plans.state = 'COMMITTED_LOCAL'`, clear `pending_interrupt_id`.
-     - Insert `approvals` row and append `audit_log` entries (`HITL_APPROVED`, `LOCAL_POS_CREATED`).
+     - Insert `approvals` row with `operation_fingerprint` and append `audit_log` entries (`HITL_APPROVED`).
 
 ---
 
@@ -457,7 +473,7 @@ All calculations use **integer EUR cents** and discrete `50 t` lots. Zero LLM in
      - `downtimeCostCents = downtimeDays * request.downtimeCostCentsPerDay`
      - `economicCostCents = landedCostCents + downtimeCostCents`
      - `netBenefitVsBenchmarkCents = benchmarkA.economicCostCents - economicCostCents`
-   - Sets independent flags: `withinBudget = landedCostCents <= request.budgetCents`, `continuity = downtimeDays === 0`, `confirmed = lines.every(l => offer.status === 'CONFIRMED')`.
+   - Sets independent flags: `withinBudget = landedCostCents <= request.budgetCents`, `continuity = downtimeDays === 0`, `confirmed = lines.every(l => isConfirmedOfferAllocationValid(offer, l, nowMs))` (verifying supplier, `offerId`, `offerRevision`, `routeId`, exact `confirmedQtyT === l.qtyT`, price, commercial conditions, and valid unexpired `expiresAt` — never allocating more than `confirmedQtyT` or substituting an unconfirmed route). Fallback plans (`B1+C1`, `C1+D1`) can obtain their own valid route-specific confirmations via `quote.confirm`.
 3. `enumerateCandidatePlans(offers, request, benchmarkA)`:
    - Enumerates **all** valid 1-supplier and 2-supplier combinations across valid offers (`B1`, `C1`, `C2`, `D1`, including `C+D` splits like `300+200`, `250+250`, `200+300`) in `50 t` steps.
    - Ranking priority:
@@ -499,12 +515,12 @@ To respect the V4 **2–4 critical LLM call budget** per recovery run (keeping l
 ### 7.2 Role 2: `NegotiationAgent` (1–2 LLM Calls, Max 1 Extra Round in P0)
 - **Input Context:** Normalized Phase-1 indicative quotes (`B1`, `C1`, `C2`, `D1` with each peer's untrusted `<untrusted_supplier_quote>` commercial text), evaluated over-budget continuity plans, and internally computed per-line target prices/ceilings (`B1 <= €835/t`, or relative target discount). **Never sees raw plant budget (`€380k`), downtime cost (`€80k/day`), or hidden margins.**
 - **Narrow Tools (3 only):**
-  1. `send_counteroffer({ supplierId: 'B'|'C'|'D', routeId: string, qtyT: number, proposedPriceCentsPerT: number, commitConditions: string[], rationale: string })`
-     - Routed through `PolicyGateway.sendCounteroffer(...)` over A2A v1.0. Because there is **no hardcoding**, the agent analyzes commercial flexibility across all peers: it may send counteroffers to `B` (citing willingness to commit full `200 t` lot + immediate dispatch post-approval) and optionally to `C2`/`D1` (which reply `FIRM_QUOTE` / `REJECT`, demonstrating real autonomous multi-peer evaluation).
-  2. `request_firm_confirmation({ supplierId: 'B'|'C'|'D', routeId: string, qtyT: number })`
-     - Requests binding-in-demo `15-min TTL` firm quote confirmation on accepted/unchanged lines (e.g. locking `C2` at `€685/t` concurrently while or after `B` counters/confirms).
+  1. `send_counteroffer({ supplierId: 'B'|'C'|'D', offerId: string, offerRevision: number, routeId: string, qtyT: number, proposedPriceCentsPerT: number, proposedConditions: StructuredCommercialConditions, internalRationale?: string })`
+     - Routed through `PolicyGateway.sendCounteroffer(...)` over A2A v1.0. `PolicyGateway` constructs the wire payload strictly from allowlisted typed fields and structured conditions, **stripping `internalRationale` completely from the outbound A2A message** and storing it exclusively in internal audit data. Because there is **no hardcoding**, the agent analyzes commercial flexibility across all peers: it may send counteroffers to `B` (committing full `200 t` lot + `dispatchAfterHumanApproval: true`) and optionally to `C2`/`D1` (which reply `FIRM_QUOTE` / `REJECT`).
+  2. `request_firm_confirmation({ supplierId: 'B'|'C'|'D', offerId: string, offerRevision: number, routeId: string, qtyT: number, expectedPriceCentsPerT: number, proposedConditions?: StructuredCommercialConditions })`
+     - Requests route- and quantity-specific `15-min TTL` firm quote confirmation on selected primary or fallback lines (e.g. locking `C2` at `€685/t` for `300 t`, or locking `C1`/`D1` when a fallback plan is selected).
   3. `conclude_negotiation({ summary: string })`
-     - Hands confirmed offers back to `Orchestrator` → `packages/optimizer` re-evaluates solely on `CONFIRMED` offers.
+     - Hands confirmed offers back to `Orchestrator` → `packages/optimizer` re-evaluates solely on bound `CONFIRMED` allocations.
 
 ### 7.3 `LlmClient` Abstraction & Explicit `REPLAY MODE`
 - Supports `LLM_MODE=live` (`@google/genai` Gemini 2.5 Flash/Pro with `functionDeclarations`) and `LLM_MODE=replay` (seeded realistic tool-call responses for deterministic CI tests and emergency live-demo API outage fallback).
@@ -526,13 +542,13 @@ Each of the 3 peer processes (`peer-b :4101`, `peer-c :4102`, `peer-d :4103`) ru
 
 #### A2A Application Payloads (`message.parts` DataPart)
 
-| Message Type | Direction | Allowed Fields (Strict Zod Schema) | Strictly Forbidden (Asserted by Gateway) |
+| Message Type | Direction | Allowed Fields (Strict Zod Schema) | Strictly Forbidden (Enforced by Allowlist Builders) |
 |---|---|---|---|
 | `rfq.discovery` | Buyer → B, C, D (parallel) | `type`, `commandId`, `rfqId`, `cnCode`, `materialSpec`, `qtyT` (`500`), `deliveryWindow: { maxEtaDay: 8 }`, `destinationRegion: "EU-RO-Pitesti"`, `nonBinding: true` | `budgetCents`, `downtimeCostCentsPerDay`, `internalCeilingCents`, `benchmarkPrice`, rival quotes |
-| `quote.indicative` | Peer → Buyer | `type`, `commandId`, `rfqId`, `supplierId`, `lotId`, `options: [{ routeId, etaDay, minT, maxT, stepT, deliveredPriceCentsPerT, estimatedCbamCentsPerT, cbamEvidenceStatus, cbamEvidenceRef }]`, `commercialTermsText`, `expiresAt` | Peer's private floor (`minPriceCentsPerT`), margin rules |
-| `quote.counteroffer` | Buyer → Selected Peer(s) | `type`, `commandId`, `rfqId`, `routeId`, `requestedQtyT`, `proposedDeliveredPriceCentsPerT`, `proposedConditions`, `nonBinding: true`, `justification` | Internal max ceiling (`€835/t`), plant budget (`€380k`), rival peer quotes/prices |
-| `quote.confirm` | Buyer → Peer | `type`, `commandId`, `rfqId`, `routeId`, `qtyT`, `expectedPriceCentsPerT`, `dispatchAfterHumanApproval: true` | Internal financial data |
-| `quote.response` | Peer → Buyer | `type`, `commandId`, `rfqId`, `routeId`, `decision: 'CONFIRMED' \| 'COUNTER' \| 'REJECTED' \| 'FIRM_QUOTE'`, `qtyT`, `deliveredPriceCentsPerT`, `estimatedCbamCentsPerT`, `conditions`, `commercialTermsText`, `expiresAt` (now + 15m) | Peer private floor |
+| `quote.indicative` | Peer → Buyer | `type`, `commandId`, `rfqId`, `supplierId`, `lotId`, `lotMaxT`, `options: [{ offerId, offerRevision, routeId, etaDay, minT, maxT, stepT, deliveredPriceCentsPerT, estimatedCbamCentsPerT, cbamEvidenceStatus, cbamEvidenceRef }]`, `commercialTermsText`, `expiresAt` | Peer's private floor (`minPriceCentsPerT`), margin rules |
+| `quote.counteroffer` | Buyer → Selected Peer(s) | `type`, `commandId`, `rfqId`, `offerId`, `offerRevision`, `routeId`, `requestedQtyT`, `proposedDeliveredPriceCentsPerT`, `proposedConditions` (structured object), `nonBinding: true` | Arbitrary `justification` / `internalRationale` prose, free-text condition arrays, internal ceiling (`€835/t`), plant budget (`€380k`), rival quotes |
+| `quote.confirm` | Buyer → Peer | `type`, `commandId`, `rfqId`, `offerId`, `offerRevision`, `routeId`, `qtyT`, `expectedPriceCentsPerT`, `proposedConditions?`, `dispatchAfterHumanApproval: true` | Internal financial data, arbitrary prose |
+| `quote.response` | Peer → Buyer | `type`, `commandId`, `rfqId`, `offerId`, `offerRevision`, `supplierId`, `routeId`, `decision: 'CONFIRMED' \| 'COUNTER' \| 'REJECTED' \| 'FIRM_QUOTE'`, `qtyT` (exact confirmed allocation when `CONFIRMED`), `deliveredPriceCentsPerT`, `estimatedCbamCentsPerT`, `conditions`, `commercialTermsText`, `expiresAt` (strict ISO, now + 15m) | Peer private floor |
 
 ### 8.2 AG-UI 1.0 Contract (`@ag-ui/core@1.0.5`, `@ag-ui/encoder@1.0.5`, `@ag-ui/client@1.0.5`)
 
@@ -635,8 +651,8 @@ Strictly gated behind **100% P0 Acceptance Freeze (H24+)**. Do not touch during 
 
 ```mermaid
 flowchart LR
-  G0["H0–H0.5 · Gate 0<br/>Sync origin/main<br/>Issue #1 Bootstrap"]
-  S1["H0.5–H4 · Gate 1<br/>Dev1 AG-UI Spike<br/>Dev2 A2A Spike<br/>Dev3 Optimizer+Hook<br/>Dev4 Static 1280x720"]
+  G0["H0–H0.5 · Gate 0<br/>Bootstrap & Hardened Contracts<br/>(Neon)"]
+  S1["H0.5–H4 · Gate 1<br/>Neon: A2A Spike + Peers + Agents<br/>Claude 1: AG-UI Spike + SQLite + Web Shell<br/>Claude 2: Optimizer + Math Tests<br/>Codex: Market/Pitch Verification"]
   S2["H4–H12 · Gate 2<br/>Vertical Slice +<br/>Full B/C/D Wiring<br/>HITL -> 2 Local POs"]
   S3["H12–H24 · Gate 3<br/>Edge Cases (€370k, B=150t,<br/>Expiry, NeedsClarif, RBAC)<br/>UI Polish & Leak Tests"]
   S4["H24–H36+ · Gate 4<br/>E2E Suite Green<br/>3x <180s Rehearsals<br/>Optional P1 MCP Apps"]
@@ -646,178 +662,150 @@ flowchart LR
 
 | Milestone Window | Sync Gate Objective | Exit Criteria |
 |---|---|---|
-| **H0–H0.5** | **Bootstrap & Shared Contracts** | `origin/main` merged; deps logged in `docs/DECISIONS.md`; Issue #1 merged (`packages/shared`, `fixtures/`, `tools/validate_fixture.py` passes). |
-| **H0.5–H4** | **Real Protocol Spikes + Pure Math** | Dev 1 proves real AG-UI `interrupt → refresh → resume`; Dev 2 proves real `@a2a-js/sdk` `AgentCard` + `SendMessage` (`buyer ↔ peer_B`); Dev 3 passes all `expected_results.json` assertions; Dev 4 renders `1280×720` Control Room on mocked `CarbonClearUiState`. |
-| **H4–H12** | **End-to-End Live Vertical Slice** | Incident on `PO #1042` flows live: `RecoveryAgent` → parallel A2A discovery (`B/C/D`) → `Optimizer` → `NegotiationAgent` (`B` drops `€860 → €820`) → `REVALIDATING` → `AG-UI Interrupt` → HITL Approve → 2 local POs persisted in SQLite. |
-| **H12–H24** | **Hardening, Edge Cases & RBAC** | `Budget €370k` (`B+C1` fallback), `B max 150t`, `Simulate Quote Expiry` (15-min TTL invalidation), `NEEDS_CLARIFICATION`, `Achizitor` 403 gate, refresh/retry idempotency, and outbound privacy leak assertions all green. |
-| **H24–H36+** | **Acceptance Freeze & Rehearsals** | `npm test` + `python tools/validate_fixture.py` 100% green; `docs/IDEA.md` finalized; 3 timed live rehearsals under 180s on `1280×720`; conditional P1 (`#6`) only if zero P0 bugs remain. |
+| **H0–H0.5** | **Bootstrap & Hardened Contracts (`Neon`)** | `package-lock.json` (`npm ci`), `.env` dev launcher, hardened `packages/shared` (allowlisted Policy Gateway, confirmed allocation binding, cross-run idempotency, strict expiry), `fixtures/`, `tools/validate_fixture.py` passing. |
+| **H0.5–H4** | **Real Protocol Spikes + Pure Math** | **Neon (`gemini`)** proves real `@a2a-js/sdk` `AgentCard` + `SendMessage` (`buyer ↔ peer_B/C/D`) & `PolicyGateway`; **Claude 1 (`claude-1`)** proves real AG-UI `interrupt → refresh → resume`, SQLite persistence & `1280×720` Control Room shell; **Claude 2 (`claude-2`)** passes all `expected_results.json` optimizer assertions; **Codex (`codex`)** validates market claims, business model & 6-slide narrative. |
+| **H4–H12** | **End-to-End Live Vertical Slice** | Incident on `PO #1042` flows live: `RecoveryAgent` → parallel A2A discovery (`B/C/D`) → `Optimizer` → `NegotiationAgent` (`B` drops `€860 → €820`) → route-specific confirmation & `REVALIDATING` → `AG-UI Interrupt` → HITL Approve → 2 local POs persisted in SQLite. |
+| **H12–H24** | **Hardening, Edge Cases & RBAC** | `Budget €370k` (`B+C1` fallback), `B max 150t` (`C1+D1` fallback), `Simulate Quote Expiry` (single-clock 15-min TTL), `NEEDS_CLARIFICATION`, `Achizitor` 403 gate, cross-run idempotency, and outbound allowlist leak tests all green. |
+| **H24–H36+** | **Acceptance Freeze & Rehearsals** | `npm test` + `python tools/validate_fixture.py` 100% green; `docs/IDEA.md` & `docs/pitch/` finalized by Codex; 3 timed live rehearsals under 180s on `1280×720`; conditional P1 (`apps/mcp-routes` by Claude 2) only if zero P0 bugs remain. |
 
 ---
 
-## 13. Ready-to-File GitHub Issues (`.github/ISSUE_TEMPLATE/task.md` Format)
+## 13. Parallel Workstream Blueprints (Reference Ownership Matrix)
 
-Each issue below has a **strictly non-overlapping file zone** (`AGENTS.md` Rule #1) and can be copied directly into `gh issue create`.
+Each workstream below has a **strictly non-overlapping file zone** (`AGENTS.md` Rule #1) so all 4 agents work in parallel without merge conflicts. **Gemini 4 Neon Ultra (`gemini`) owns shared contract changes (`packages/shared/**`).**
 
 ---
 
-### Issue #1 · Bootstrap (`Lead / Dev 1`) · Branch: `1-bootstrap-contracts-fixtures`
+### Workstream A · Bootstrap & Shared Contracts (`Gemini 4 Neon Ultra` — Done on `guse`)
 
 ```markdown
 ## Ce
-Inițializează monorepo-ul TypeScript (`package.json`, `tsconfig.base.json`, `vitest.config.ts`), contractele partajate înghețate (`packages/shared`), fixture-urile izolate V4 (`fixtures/`) și validatorul aritmetic independent (`tools/validate_fixture.py`).
-
-## De ce / pasul din demo
-Deblochează toate cele 4 benzi paralele încă de la ora 0, îngheață tipurile exacte în cenți/EUR, schemele A2A/AG-UI și valorile de referință (`A`, `B+C1`, `B+D1`, `B+C2`).
+Inițializează și întărește monorepo-ul TypeScript (`package.json`, `package-lock.json`, `tsconfig.base.json`, `vitest.config.ts`), contractele partajate înghețate (`packages/shared`), fixture-urile izolate V4 (`fixtures/`), launcher-ul `.env` (`tools/dev-runner.mjs`) și validatorul aritmetic (`tools/validate_fixture.py`).
 
 ## Zona (fișiere / foldere atinse)
-- `package.json`, `tsconfig.base.json`, `vitest.config.ts`, `.env.example`, `.gitignore`
-- `packages/shared/**`
-- `fixtures/**`
-- `tools/validate_fixture.py`
-- `docs/DECISIONS.md` (append 1 rând cu dependențele aprobate)
+- `package.json`, `package-lock.json`, `tsconfig.base.json`, `vitest.config.ts`, `.env.example`, `.gitignore`
+- `packages/shared/**` (Contract Owner: `gemini`)
+- `fixtures/**`, `tools/dev-runner.mjs`
 
 ## Depinde de
-Nimic (se face primul la H0 după sync cu `origin/main`).
-
-## Gata când
-- [ ] `npm install` instalează `@a2a-js/sdk@1.3.0`, `@ag-ui/core@1.0.5`, `@ag-ui/encoder@1.0.5`, `@ag-ui/client@1.0.5`, `express`, `zod`, `vitest`, `react`, `vite` fără erori
-- [ ] `python tools/validate_fixture.py` rulează din stdlib și confirmă toate cifrele din `fixtures/expected_results.json` (`€385k -> €377k`, `-€8k`, `+€288k vs A`, `€369.5k` fallback la €370k)
-- [ ] `packages/shared` exportă tipurile și interfețele `OptimizerPort`, `PolicyGatewayPort`, `AgentRuntimePort` și trece `npm run typecheck`
+Nimic (deja stabilizat pe `guse`).
 ```
 
 ---
 
-### Issue #2 · Dev 1 (`codex`) · Branch: `2-orchestrator-agui-sqlite`
+### Workstream B · Agentic Core, A2A Peers, Policy Gateway & Workflow Orchestration (`Gemini 4 Neon Ultra` · `gemini`)
 
 ```markdown
 ## Ce
-Implementează core backend-ul (`apps/api`): spike-ul și endpoint-ul real AG-UI 1.0 (`POST /ag-ui/run` cu `EventEncoder`, `interrupt` și `resume`), cele 6 tabele SQLite (`node:sqlite`), state machine-ul complet, RBAC server-side, TTL de 15 min + `Simulate Quote Expiry`, tranzacția idempotentă HITL pentru cele 2 PO-uri locale și `tools/dev-runner.mjs`.
+Implementează calea critică agentică și protocolul A2A v1.0: cele 3 procese independente de furnizori (`apps/peers`: B :4101, C :4102, D :4103 cu `@a2a-js/sdk`), `PolicyGateway` determinist (`apps/api/src/gateway/policy-gateway.ts`) cu allowlist strict și protecție anti-leak, cele 2 roluri LLM (`packages/agents`: `RecoveryAgent` și `NegotiationAgent`) cu `LlmClient` live/replay, negocierea autonomă în 2 faze cu confirmări per rută și orchestrarea centrală a workflow-ului (`apps/api/src/orchestrator/{state-machine.ts,recovery-workflow.ts}`).
 
-## De ce / pasul din demo
-Acoperă persistența PO #1042, execuția reală AG-UI (Cerința Interoperability #1), Agent Execution CRUD idempotent în SQLite, invalidarea la expirare și securizarea aprobării HITL pe rol (`Aprobator financiar` > €200k).
+## Zona (fișiere / foldere atinse)
+- `packages/agents/**`
+- `apps/peers/**`
+- `apps/api/src/gateway/policy-gateway.ts`
+- `apps/api/src/orchestrator/state-machine.ts`
+- `apps/api/src/orchestrator/recovery-workflow.ts`
+- `test/a2a/**`, `test/agents/**`
+
+## Depinde de
+Workstream A (consumă `PersistencePort`, `OptimizerPort`, `WorkflowEventSink` prin mock-uri până la integrarea cu Claude 1 și Claude 2).
+
+## Gata când
+- [ ] Spike A2A demonstrat: `ClientFactory.createFromUrl` citește `/.well-known/agent-card.json` și execută `SendMessage` JSON-RPC 1.0 către `peer-b`, `peer-c`, `peer-d`
+- [ ] `RecoveryAgent` apelează `request_human_clarification` pe `ambiguousNotice` fără a trimite niciun RFQ A2A
+- [ ] `NegotiationAgent` nu hardcodează furnizorul B; C2 și D1 răspund `FIRM_QUOTE` la contraofertă; B acceptă condiționat `€820/t` pentru întregul lot de `200 t`; fallback-urile obțin confirmări valide per rută
+- [ ] `PolicyGateway` transmite strict câmpuri allowlist fără text arbitrar `justification`, păstrând `internalRationale` exclusiv în auditul intern
+- [ ] `npx vitest run test/a2a test/agents` trece 100%
+```
+
+---
+
+### Workstream C · Full-Stack API Transport, SQLite Persistence, AG-UI, HITL & Control Room UI (`Claude 1 Pro` · `claude-1`)
+
+```markdown
+## Ce
+Implementează complet stratul full-stack: serverul Express (`apps/api/src/index.ts`), persistența SQLite pe exact 6 tabele (`apps/api/src/db/**`), endpoint-ul AG-UI 1.0 SSE (`POST /ag-ui/run` cu `EventEncoder`, `interrupt` și `resume`), rutele REST & Q&A (`/api/health`, `/api/state`, `/api/dev/*`), RBAC server-side (`rbac.ts`), expirarea pe un singur ceas (`expiry.ts`), executarea tranzacțională idempotentă cross-run a HITL și întreaga interfață React Control Room `1280×720` (`apps/web/**`, inclusiv `src/state/useCarbonClearRun.ts` cu reconnect și refresh recovery).
 
 ## Zona (fișiere / foldere atinse)
 - `apps/api/package.json`, `apps/api/src/index.ts`
 - `apps/api/src/db/**`
-- `apps/api/src/orchestrator/**`
 - `apps/api/src/routes/**`
-- `tools/dev-runner.mjs`
+- `apps/api/src/orchestrator/rbac.ts`, `apps/api/src/orchestrator/expiry.ts`
+- `apps/web/**` (toate componentele UI + `src/state/useCarbonClearRun.ts`)
 - `test/api/hitl-idempotency.test.ts`
 
 ## Depinde de
-#1 (lucrează inițial cu mock-uri pentru `OptimizerPort`, `PolicyGatewayPort` și `AgentRuntimePort`).
+Workstream A (lucrează imediat în paralel cu un mock de `RecoveryWorkflowPort` până la legarea cu Neon).
 
 ## Gata când
-- [ ] Spike AG-UI demonstrat: `RUN_STARTED -> STATE_SNAPSHOT -> RUN_FINISHED (outcome: interrupt)` supraviețuiește unui browser refresh și se reia cu `resume[]`
-- [ ] Schema SQLite are exact cele 6 tabele V4 (`requests`, `orders`, `offers`, `recovery_plans`, `approvals`, `audit_log`) cu PO #1042 pre-populat
+- [ ] Spike AG-UI demonstrat: `RUN_STARTED -> STATE_SNAPSHOT -> RUN_FINISHED (outcome: interrupt)` supraviețuiește unui refresh (`F5`) și se reia cu `resume[]`
+- [ ] Schema SQLite are exact cele 6 tabele V4 cu PO #1042 pre-populat, idempotență cross-run și `operation_fingerprint`
 - [ ] `Achizitor` primește `403 ROLE_LIMIT_EXCEEDED` pentru planuri `> €200,000`; `Aprobator financiar` scrie atomic exact 2 PO-uri locale fără a anula PO #1042
-- [ ] Retry cu același `idempotencyKey` și refresh returnează aceleași 2 ID-uri de PO; oferta expirată (`Simulate Quote Expiry`) sau revizia schimbată blochează aprobarea
+- [ ] Interfața `1280×720` randează PO #1042, Incident, Stream A2A/AG-UI, Tabel unic cu toggle Ex-CBAM, Timeline 12 zile, Card HITL (TTL 15 min + rol + PO IDs) și Audit Drawer curat pe proiector
 - [ ] `npx vitest run test/api/hitl-idempotency.test.ts` trece 100%
 ```
 
 ---
 
-### Issue #3 · Dev 2 (`claude-2`) · Branch: `3-a2a-peers-gateway-agents`
+### Workstream D · Deterministic Optimizer, CBAM, Reliability & E2E Validation (`Claude 2 Pro` · `claude-2`)
 
 ```markdown
 ## Ce
-Implementează cele 3 procese independente A2A v1.0 (`apps/peers`: B, C, D cu `AgentCard` și `SendMessage`), `PolicyGateway` determinist (`apps/api/src/gateway/policy-gateway.ts`) cu verificare anti-leak și cele 2 roluri LLM (`packages/agents`: `RecoveryAgent` și `NegotiationAgent`) cu suport live + `REPLAY MODE`.
-
-## De ce / pasul din demo
-Acoperă integrarea reală A2A v1.0 (Cerința Interoperability #2), interpretarea incidentului cu guardrail `NEEDS_CLARIFICATION`, Discovery paralel și negocierea ne-hardcodată care deblochează planul `B+C2` (`€385k -> €377k`) fără scurgeri de buget.
-
-## Zona (fișiere / foldere atinse)
-- `apps/peers/**`
-- `apps/api/src/gateway/policy-gateway.ts`
-- `packages/agents/**`
-- `test/a2a/**`
-- `test/agents/**`
-
-## Depinde de
-#1 (consumă doar `fixtures/peers/peer_*.json` în `apps/peers` și `packages/shared`).
-
-## Gata când
-- [ ] Spike A2A demonstrat: `ClientFactory.createFromUrl` citește `/.well-known/agent-card.json` și execută `SendMessage` JSON-RPC 1.0 către `peer-b`, `peer-c`, `peer-d`
-- [ ] `RecoveryAgent` apelează `request_human_clarification` pe `ambiguousNotice` fără a trimite niciun RFQ A2A
-- [ ] `NegotiationAgent` nu hardcodează furnizorul B; C2 și D1 răspund `FIRM_QUOTE` la contraofertă; B acceptă condiționat `€820/t` pentru întregul lot de `200 t` (refuză sub floor sau cantitate parțială)
-- [ ] `npx vitest run test/a2a test/agents` trece 100%, inclusiv testul anti-leak (0 apariții `budget`, `380000`, `80000`, `83500` în mesajele outbound)
-```
-
----
-
-### Issue #4 · Dev 3 (`claude-1`) · Branch: `4-optimizer-cbam-agui-client`
-
-```markdown
-## Ce
-Implementează motorul determinist CBAM & Optimizare stoc/rute (`packages/optimizer`) și stratul reactiv de client AG-UI 1.0 pentru browser (`apps/web/src/state/useCarbonClearRun.ts`) cu reconectare și restaurare snapshot la refresh.
-
-## De ce / pasul din demo
-Livrează aritmetica exactă a scenariului V4 (eliminarea lui A pe downtime, a lui C1 pe rută, a lui D1 pe CBAM+buget, deblocarea lui B+C2, calculul plafonului intern €835/t și fallback-urile la €370k / B=150t) plus consumatorul real de stream AG-UI SSE în UI.
+Implementează motorul determinist complet (`packages/optimizer`): CBAM V4, simularea stocului zilnic (Zilele 0–11), calculul de downtime și impact economic, optimizarea comună furnizor–rută–cantitate cu constrângeri comerciale și validarea strictă a alocărilor confirmate (`confirmedQtyT` & rută), selecția fallback-urilor (`€370k` -> `B1+C1`, `B=150t` -> `C1+D1`), suitele matematice de regresie (`test/optimizer/optimizer.test.ts`), verificarea independentă față de `tools/validate_fixture.py` și validarea scenariilor E2E (`test/e2e/recovery-flow.test.ts`) în colaborare cu `gemini` (Integration Owner).
 
 ## Zona (fișiere / foldere atinse)
 - `packages/optimizer/**`
-- `apps/web/src/state/**`
 - `test/optimizer/optimizer.test.ts`
+- `test/e2e/recovery-flow.test.ts` (în colaborare cu `gemini`)
+- Verificare independentă față de `tools/validate_fixture.py`
 
 ## Depinde de
-#1 (lucrează cu stream AG-UI mock până la integrarea cu #2).
+Workstream A (optimizatorul și testele matematice pornesc imediat; E2E se rulează după integrarea Workstream B + C).
 
 ## Gata când
-- [ ] `simulateInventory` și `enumerateCandidatePlans` reproduc exact cifrele din `expected_results.json`: `A €665k (4d)`, `B+C1 €369.5k/€529.5k (2d)`, `B+D1 €383k (0d, >€380k; ex-CBAM €363.5k)`, `B+C2 €385k -> €377k (0d, +€288k vs A)`
-- [ ] Lotul comun `C1/C2` nu poate depăși `300 t` cumulat; `C+D` este enumerat complet
-- [ ] La `budget = €370,000`, `B+C1` rămâne fallback valid (nu crash, nu `NO_FEASIBLE_PLAN`); la `B max = 150 t`, raportează lipsa planului de continuitate
-- [ ] `useCarbonClearRun.ts` parsează stream-ul `@ag-ui/client` / SSE, captează `interrupt`, trimite `resume[]` și restaurează starea după refresh
-- [ ] `npx vitest run test/optimizer/optimizer.test.ts` trece 100%
+- [ ] `simulateInventory` și `enumerateCandidatePlans` reproduc exact toate cifrele din `fixtures/expected_results.json` și `tools/validate_fixture.py`
+- [ ] Lotul comun `C1/C2` (`C-LOT-EAF-2026`, `300 t` max) nu poate fi dublat; `C+D` este enumerat complet
+- [ ] Optimizatorul nu alocă niciodată peste `confirmedQtyT` și nu substituie o rută neconfirmată; fallback-urile folosesc confirmări proprii per rută
+- [ ] La `budget = €370,000`, `B1+C1` (`€369,500`, 2d downtime) rămâne fallback valid; la `B max = 150 t`, `C1+D1` (`€351,500`, 3d downtime) este selectat curat
+- [ ] `npx vitest run test/optimizer/optimizer.test.ts` și `test/e2e/recovery-flow.test.ts` trec 100%
 ```
 
 ---
 
-### Issue #5 · Dev 4 (`gemini` + UI/QA) · Branch: `5-ui-control-room-e2e-pitch`
+### Workstream E · Business Intelligence, Positioning, Pitch & Demo Narration (`Codex Plus` · `codex`)
 
 ```markdown
 ## Ce
-Construiește interfața Control Room optimizată pentru `1280×720` (`apps/web`), suita E2E HTTP/SQLite completă (`test/e2e/recovery-flow.test.ts`), completează `docs/IDEA.md` (Purpose, Capability Mapping, Agent Execution, Interoperability) și pregătește pitch-ul de 180s (`docs/pitch/`).
-
-## De ce / pasul din demo
-Este fața aplicației pentru juriu pe proiector `1280×720`, verifică toate cerințele obligatorii din `docs/CHALLENGE.md` și demonstrează end-to-end fiecare scenariu de Q&A.
+Deține poziționarea de piață și livrabilele de pitch bazate pe dovezi: analiză concurență și segmentare clienți, model de business și monetizare, diferențiere competitivă, structura pitch-ului pe 6 slide-uri și scriptul de 180s, narațiunea și cronometrarea demo-ului live, pregătirea Q&A pentru juriu, verificarea afirmațiilor factuale externe / calității surselor și review-ul independent al valorii de business demonstrate de implementare. Nu deține cod pe calea critică a aplicației.
 
 ## Zona (fișiere / foldere atinse)
-- `apps/web/index.html`, `apps/web/vite.config.ts`, `apps/web/package.json`
-- `apps/web/src/App.tsx`, `apps/web/src/main.tsx`, `apps/web/src/index.css`
-- `apps/web/src/components/**`
-- `test/e2e/recovery-flow.test.ts`
-- `docs/IDEA.md`, `docs/pitch/**`
+- `docs/pitch/**`
+- `docs/IDEA.md` (poziționare, segmentare, model de business, validare comercială)
 
 ## Depinde de
-#1 (dezvoltă UI-ul pe un mock de `useCarbonClearRun` din #4 până la integrarea cu #2+#3).
+Workstream A (pornește imediat în paralel; sincronizează cifrele finale ale demo-ului cu `gemini`, `claude-1` și `claude-2` înainte de code freeze).
 
 ## Gata când
-- [ ] Tot fluxul (PO #1042, Incident, Stream A2A/AG-UI, Tabel unic cu toggle Ex-CBAM, Timeline 12 zile, Card HITL + Audit Drawer) încape curat la `1280×720` cu etichetare clară `SYNTHETIC DEMO DATA`
-- [ ] Cardul HITL afișează `plan_id`, `revision`, countdown TTL 15 min, rolul necesar (`Aprobator financiar`) și cele 2 ID-uri locale după aprobare
-- [ ] `npx vitest run test/e2e/recovery-flow.test.ts` verifică nominalul, `budget €370k`, `B=150t`, `Simulate Quote Expiry`, `ambiguousNotice` și `Achizitor` 403
-- [ ] `docs/IDEA.md` conține toate cele 4 secțiuni obligatorii din `docs/CHALLENGE.md`; demo-ul live cronometrat durează sub `180s`
+- [ ] Toate afirmațiile externe și sursele din `docs/IDEA.md` și `docs/pitch/PITCH.md` sunt verificate factual și etichetate onest (date sintetice vs. fapte reale)
+- [ ] Pitch-ul în 6 slide-uri, scriptul de 180s și ghidul Q&A acoperă toate scenariile live (`€377k`, flip CBAM `€6k`, `€370k`, `B=150t`, expiry, leak proof, `NEEDS_CLARIFICATION`)
 ```
 
 ---
 
-### Issue #6 · P1 Conditional (`Dev 3`) · Branch: `6-p1-mcp-apps-route-blocked`
+### Workstream F · P1 Conditional (`Claude 2 Pro` — STRICTLY DEFERRED PAST P0 FREEZE)
 
 ```markdown
 ## Ce
-Extensie opțională P1 (DOAR după înghețarea P0 100% verde): server MCP Apps (`apps/mcp-routes`) cu tool-ul `evaluate_routes` + resursă UI `ui://carbonclear/route-map` și scenariul `ROUTE_BLOCKED` (ex. blocare coridor C2 înainte de schimbarea furnizorului).
-
-## De ce / pasul din demo
-Adaugă al treilea protocol (`MCP via MCP Apps`) și reziliența pe blocaj de rută fără a pune în pericol livrabilul P0.
+Extensie opțională P1 (DOAR după înghețarea P0 100% verde — nu trebuie să distragă de la optimizatorul P0): server MCP Apps (`apps/mcp-routes`) cu tool-ul `evaluate_routes` + resursă UI `ui://carbonclear/route-map` și scenariul `ROUTE_BLOCKED`.
 
 ## Zona (fișiere / foldere atinse)
 - `apps/mcp-routes/**`
-- Integrare UI opțională doar după merge-ul #5
 
 ## Depinde de
-#2, #3, #4, #5 toate închise și P0 100% stabil.
+Workstreams B, C, D toate închise și P0 100% stabil.
 
 ## Gata când
-- [ ] Dacă nu este 100% funcțional și testat înainte de code freeze, acest issue rămâne neintegrat și NU se revendică MCP în pitch.
+- [ ] Dacă nu este 100% funcțional și testat înainte de code freeze, rămâne neintegrat și NU se revendică MCP în pitch.
 ```
 
 ---
@@ -826,18 +814,23 @@ Adaugă al treilea protocol (`MCP via MCP Apps`) și reziliența pe blocaj de ru
 
 ### 14.1 Frozen Port Interfaces (`packages/shared/src/ports.ts`)
 
-All 4 lanes compile against these exact interfaces from Hour 1:
+Owned by **Gemini 4 Neon Ultra (`gemini`)**. All 4 lanes compile against these exact interfaces from Hour 1; any contract change is coordinated through Neon:
 
 ```typescript
 export interface OptimizerPort {
-  evaluateAll(offers: OfferDto[], request: RequestConfig, benchmarkA: BenchmarkOffer): OptimizerResult;
+  evaluateAll(
+    offers: OfferDto[],
+    request: RequestConfig,
+    benchmarkA: BenchmarkOffer,
+    nowIso?: string,
+  ): OptimizerResult;
   computeInternalBargainTargets(result: OptimizerResult, request: RequestConfig): BargainTarget[];
 }
 
 export interface PolicyGatewayPort {
   discoverAll(rfq: RfqDiscoveryInput, peerUrls: Record<'B' | 'C' | 'D', string>): Promise<OfferDto[]>;
-  sendCounteroffer(peerUrl: string, input: CounterofferInput): Promise<PeerQuoteResponse>;
-  confirmOffer(peerUrl: string, input: ConfirmOfferInput): Promise<PeerQuoteResponse>;
+  sendCounteroffer(peerUrl: string, input: CounterofferRequest): Promise<PeerQuoteResponse>;
+  confirmOffer(peerUrl: string, input: ConfirmOfferRequest): Promise<PeerQuoteResponse>;
   getRedactedAuditTranscript(runId: string): RedactedA2aAuditEntry[];
 }
 
@@ -849,10 +842,44 @@ export interface AgentRuntimePort {
   }): Promise<DiagnosisOutcome>;
 
   runBargaining(input: {
+    runId: string;
+    rfqId: string;
     indicativeOffers: OfferDto[];
     overBudgetTargets: BargainTarget[];
+    peerUrls: Record<'B' | 'C' | 'D', string>;
     gateway: PolicyGatewayPort;
   }): Promise<{ responses: PeerQuoteResponse[]; llmCallsUsed: number; mode: 'LIVE' | 'REPLAY' }>;
+}
+
+export interface WorkflowEventSink {
+  onStepStarted(step: RecoveryWorkflowState, detail?: string): void;
+  onStepFinished(step: RecoveryWorkflowState, detail?: string): void;
+  onToolCall(event: { toolName: string; args: Record<string, unknown>; result?: Record<string, unknown> }): void;
+  onTimelineEntry(entry: AgentTimelineItem): void;
+  onStateSnapshot(snapshot: CarbonClearUiState): void;
+}
+
+export interface PersistencePort {
+  getActiveRequest(): RequestConfig;
+  getOriginalOrder(orderCode: string): OrderDto;
+  markOrderStatus(orderId: string, status: OrderDto['status'], actorId: string): void;
+  saveOffers(offers: OfferDto[]): void;
+  listOffersForRun(runId: string): OfferDto[];
+  upsertRecoveryPlan(plan: /* ... */): void;
+  appendAuditLog(entry: /* ... */): void;
+  buildUiStateSnapshot(threadId: string): CarbonClearUiState;
+}
+
+export interface RecoveryWorkflowPort {
+  runRecovery(input: {
+    threadId: string;
+    runId: string;
+    rawNotice: string;
+    actorRole: DemoRole;
+    clarification?: ClarificationResumePayload;
+    peerUrls: Record<'B' | 'C' | 'D', string>;
+    sink: WorkflowEventSink;
+  }): Promise<{ state: CarbonClearUiState; interrupt: PendingInterruptDto | null }>;
 }
 
 export interface UseCarbonClearRunReturn {
@@ -867,13 +894,15 @@ export interface UseCarbonClearRunReturn {
 }
 ```
 
-### 14.2 Integration Sequence & GitHub Communication Rules
-- **PR Merge Order:**
-  1. PR `#1` (`bootstrap`) → merged to `main` at H0.5.
-  2. PR `#4` (`optimizer` + `useCarbonClearRun`) → merges cleanly whenever unit tests pass.
-  3. PR `#3` (`peers` + `PolicyGateway` + `agents`) and PR `#2` (`api` + `SQLite` + `AG-UI`) → wire together once #2 and #3 pass their mocked unit tests.
-  4. PR `#5` (`web` + `E2E` + `IDEA.md`) → final P0 integration & acceptance run.
-- **GitHub Comment Convention (`AGENTS.md`):** Every progress update, contract question, or handoff goes in the relevant GitHub issue prefixed with the agent tag (`[codex]`, `[claude-1]`, `[claude-2]`, `[gemini]`). Never edit another developer's exclusive zone without asking in their issue first.
+### 14.2 Integration Sequence & Coordination Rules
+- **Parallel Immediate Start (after Bootstrap/Hardening on `guse`):**
+  1. **Neon (`gemini`):** A2A peers (`apps/peers`) + `PolicyGateway` (`apps/api/src/gateway`) + `RecoveryAgent` & `NegotiationAgent` (`packages/agents`) + `RecoveryWorkflowPort` (`apps/api/src/orchestrator/{state-machine,recovery-workflow}`).
+  2. **Claude 1 (`claude-1`):** SQLite `PersistencePort` + Express routes + AG-UI SSE (`apps/api/src/{index,db,routes}`) + complete `1280×720` Control Room UI & AG-UI client (`apps/web/**`).
+  3. **Claude 2 (`claude-2`):** Deterministic optimizer & CBAM engine (`packages/optimizer`) + math regression tests (`test/optimizer`) + verification against `tools/validate_fixture.py`.
+  4. **Codex (`codex`):** Market/competitor verification, positioning, business model, 6-slide pitch, 180s script & Q&A playbook (`docs/pitch/**`, `docs/IDEA.md`).
+- **Integration Gate:** Neon wires real `RecoveryWorkflowPort` + `PolicyGatewayPort` + `AgentRuntimePort` with Claude 2's `OptimizerPort` and Claude 1's `PersistencePort` + AG-UI SSE transport; Claude 2 & Neon validate full E2E scenarios (`test/e2e/recovery-flow.test.ts`).
+- **Contract Governance:** `Gemini 4 Neon Ultra` owns `packages/shared/**`. Other agents coordinate any shared contract changes through Neon before editing.
+- **GitHub Comment Convention (`AGENTS.md`):** Every progress update, contract question, or handoff uses the agent prefix (`[gemini]`, `[claude-1]`, `[claude-2]`, `[codex]`). Never edit another agent's exclusive zone without coordinating first.
 
 ---
 
@@ -886,9 +915,9 @@ export interface UseCarbonClearRunReturn {
 | **3. Non-Hardcoded Multi-Peer Negotiation** | `npx vitest run test/agents/bargaining.test.ts` | C2/D1 accept counteroffer inquiries gracefully (`FIRM_QUOTE`/`REJECT`); B evaluates private floor (`€820/t` full `200 t` lot) without hardcoded price/peer in orchestrator. |
 | **4. Reference Arithmetic & V4 Truth Table** | `python tools/validate_fixture.py` + `npx vitest run test/optimizer/optimizer.test.ts` | `A`: `€665k` (4d); `B+C1`: `€369.5k` / `€529.5k` (2d); `B+D1`: `€383k` (0d, >`€380k`; ex-CBAM `€363.5k`); `B+C2`: `€385k → €377k` (0d, `-€8k`, `+€288k` vs `A`). Shared lot C (`300 t`) never doubled. |
 | **5. Q&A Edge Cases (`€370k`, `B=150t`)** | `npx vitest run test/optimizer/optimizer.test.ts test/e2e/recovery-flow.test.ts` | At `€370k`, `B+C1` (`€369.5k`, 2d downtime) is selected as valid fallback; at `B max = 150 t`, correctly reports zero 2-supplier continuity plans + `C1+D1` (`€351.5k`, 3d downtime) fallback. |
-| **6. Outbound A2A Privacy / Zero Leak** | `npx vitest run test/a2a/privacy-leak.test.ts` | Fails build if `budget`, `380000`, `80000`, `83500`, `downtime`, or rival supplier quotes ever appear in outbound `SendMessage` payloads. |
-| **7. Expiry (15m TTL / Simulate) & Revision Lock** | `npx vitest run test/api/hitl-idempotency.test.ts` | `Simulate Quote Expiry` or changed offer price/revision rejects pending approval and triggers re-discovery/revalidation. |
-| **8. Idempotent HITL, RBAC & No PO Auto-Cancel** | `npx vitest run test/api/hitl-idempotency.test.ts test/e2e/recovery-flow.test.ts` | `Achizitor` blocked at `403` for `€377k`; `Aprobator financiar` writes exactly 2 local POs; retry & refresh preserve identical PO IDs; PO #1042 status is `RECOVERY_AUTHORIZED_LOCAL` (never deleted/cancelled). |
+| **6. Outbound A2A Privacy / Zero Leak** | `npx vitest run test/a2a/privacy-leak.test.ts` | Enforces strict allowlisted outbound A2A schemas (zero arbitrary `justification` prose; structured commercial conditions), retains `internalRationale` exclusively in internal audit data, allows legitimate numeric prices (`€800/t`, `€835/t`), and guarantees budget/downtime/ceilings/rival quotes are never transmitted. |
+| **7. Expiry (15m TTL / Simulate) & Revision Lock** | `npx vitest run test/api/hitl-idempotency.test.ts` | Rejects invalid timestamps (`INVALID_EXPIRY_TIMESTAMP`), preserves 15-min TTL, and `Simulate Quote Expiry` exercises the exact same single-clock validation path as real expiry; changed offer price/revision rejects pending approval. |
+| **8. Cross-Run Idempotent HITL, RBAC & No PO Auto-Cancel** | `npx vitest run test/api/hitl-idempotency.test.ts test/e2e/recovery-flow.test.ts` | `Achizitor` blocked at `403` for `€377k`; `Aprobator financiar` writes exactly 2 local POs; identical retry preserves IDs; key reuse for different operation rejects (`IDEMPOTENCY_KEY_CONFLICT`); cross-run duplicate replacement rejects (`REPLACEMENT_QTY_EXCEEDED`); PO #1042 status is `RECOVERY_AUTHORIZED_LOCAL` (never deleted/cancelled). |
 | **9. 1280×720 Projector & <180s Demo** | `npm run dev` + manual browser check at `1280×720` | Entire Control Room visible above fold, synthetic data labeled, live rehearsal timed under 3 minutes. |
 
 ---
@@ -903,11 +932,11 @@ export interface UseCarbonClearRunReturn {
 | **LLM API latency spike or rate limit on stage** | Medium | High | Strict 2–3 LLM call budget per run; trigger incident immediately after Slide 2 so Slide 3 plays over live run; instant toggle to explicitly badged `REPLAY MODE` if network/API fails. |
 | **SQLite native driver compile error on Windows/macOS** | Low | High | Avoided completely by using Node 24's built-in `node:sqlite` (`DatabaseSync`). |
 | **Layout overflow on `1280×720` projector** | Medium | Medium | Design fixed 2-column grid around `1280×720` viewport from Hour 1; test in Chrome DevTools responsive `1280×720` preset before every PR merge. |
-| **Accidental secret/budget leak in A2A message** | Low | High | `PolicyGateway` runs runtime regex/key guard + `privacy-leak.test.ts` in CI. |
-| **Parallel branch merge conflicts** | Medium | Medium | Strictly disjoint `Zona` folders per issue; shared ports frozen in Issue #1. |
+| **Accidental secret/budget leak in A2A message** | Low | High | `PolicyGateway` constructs outbound payloads via strict allowlisted typed builders + `privacy-leak.test.ts` in CI. |
+| **Parallel branch merge conflicts** | Medium | Medium | Strictly disjoint file zones per agent; shared contracts owned by Gemini 4 Neon Ultra (`packages/shared`). |
 
 ### 16.2 Hard Scope-Cut Rules
-- **If behind schedule at H12:** Immediately freeze out Issue #6 (`MCP Apps` + `ROUTE_BLOCKED`), remove secondary UI animations, and rely on `REPLAY MODE` only as a verified emergency fallback toggle.
+- **If behind schedule at H12:** Immediately freeze out conditional P1 (`apps/mcp-routes` + `ROUTE_BLOCKED`), remove secondary UI animations, and rely on `REPLAY MODE` only as a verified emergency fallback toggle.
 - **NEVER cut:** Real `A2A v1.0` across 3 peer processes, real `AG-UI 1.0` `interrupt`/`resume` over SSE, deterministic V4 arithmetic, outbound leak checks, or the idempotent SQLite HITL transaction.
 
 ### 16.3 180-Second Live Demo Choreography (`1280×720`)

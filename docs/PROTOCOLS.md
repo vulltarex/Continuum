@@ -28,7 +28,7 @@ Unde stă fiecare în aplicația noastră: [ARCHITECTURE.md](ARCHITECTURE.md) ș
   3. `STATE_SNAPSHOT` (întregul `CarbonClearUiState`: PO #1042, tabel unic `A`/`B+C1`/`B+D1`/`B+C2`/`C+D`, timeline 12 zile, audit redactat)
   4. `RUN_FINISHED` cu `outcome: { type: "interrupt", interrupts: [...] }` pentru aprobare HITL sau clarificare (`NEEDS_CLARIFICATION`)
   5. **Resume:** clientul (`apps/web/src/state/useCarbonClearRun.ts`) trimite un nou `RunAgentInput` pe același `threadId` cu `resume: [{ interruptId, status: "resolved", payload: { decision, idempotencyKey, actorRole, expectedRevision, expectedPlanHash } }]`.
-- **Spike obligatoriu H0.5–H4 (Dev 1):** verifică `.d.ts` din `@ag-ui/core` și demonstrează `interrupt → refresh (F5) → resume` înainte de integrarea completă.
+- **Spike obligatoriu H0.5–H4 (`claude-1` — Full-Stack Engineer):** verifică `.d.ts` din `@ag-ui/core` și demonstrează `interrupt → refresh (F5) → resume` înainte de integrarea completă.
 - Sursa: https://docs.ag-ui.com/introduction
 
 ## 2. A2A v1.0 (Agent2Agent) — P0
@@ -37,8 +37,8 @@ Unde stă fiecare în aplicația noastră: [ARCHITECTURE.md](ARCHITECTURE.md) ș
   - `GET /.well-known/agent-card.json` (`agentCardHandler`)
   - `POST /a2a/jsonrpc` (`jsonRpcHandler` + `DefaultRequestHandler` + `InMemoryTaskStore` + `SupplierAgentExecutor`)
 - **Tipuri de mesaje aplicative (`packages/shared/src/a2a-contracts.ts`):** `rfq.discovery`, `quote.indicative`, `quote.counteroffer`, `quote.confirm`, `quote.response`.
-- **Regulă critică de confidențialitate:** `PolicyGateway` blochează fail-closed orice payload care ar conține `budget`, `380000`, `80000`, `83500`, `downtime` sau oferte rivale.
-- **Spike obligatoriu H0.5–H4 (Dev 2):** verifică tipul `Part` din `node_modules/@a2a-js/sdk/dist/index.d.ts` și demonstrează discovery + `SendMessage` real către `peer-b`.
+- **Regulă critică de confidențialitate:** `PolicyGateway` construiește payload-urile outbound strict din câmpuri tipizate allowlist (eliminând textul arbitrar `justification` din mesajele A2A și reprezentând condițiile comerciale structurat), păstrează raționamentul intern exclusiv în auditul intern și garantează fără fals-pozitive numerice că bugetul brut, plafoanele interne, costurile de downtime și ofertele concurente nu ies niciodată în A2A.
+- **Spike obligatoriu H0.5–H4 (`gemini` — Lead Engineer & Agentic Systems):** verifică tipul `Part` din `node_modules/@a2a-js/sdk/dist/index.d.ts` și demonstrează discovery + `SendMessage` real către `peer-b`.
 - Sursa: https://a2a-protocol.org/v1.0.0/specification/
 
 ## 3. MCP via MCP Apps — P1 condițional

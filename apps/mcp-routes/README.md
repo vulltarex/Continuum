@@ -1,6 +1,6 @@
-# `apps/mcp-routes` (P1 Conditional — Issue #6)
+# `apps/mcp-routes` (P1 Conditional — Owned by Claude 2 Pro)
 
-**Status:** Gated behind **100% P0 acceptance freeze (H24+)**.
+**Status:** Gated behind **100% P0 acceptance freeze (H24+)**. Must not distract from the P0 deterministic optimizer and verification work.
 
 Do not build or modify this folder during H0–H24 while P0 (`A2A v1.0` + `AG-UI 1.0` + `SQLite` + `Optimizer` + `1280×720 UI`) is in progress.
 
