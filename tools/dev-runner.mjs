@@ -56,6 +56,7 @@ const API_ROLE_ALLOWLIST = new Set([
   'SQLITE_DB_PATH',
   'LLM_MODE',
   'LLM_MODEL',
+  'WORKFLOW_MODE',
   'GEMINI_API_KEY',
   'GEMINI_MODEL',
   'GOOGLE_API_KEY',
@@ -182,7 +183,7 @@ export function startDevStack() {
   for (const proc of processes) {
     const child = spawn(proc.cmd, proc.args, {
       cwd: rootDir,
-      stdio: 'inherit',
+      stdio: ['ignore', 'inherit', 'inherit'],
       shell: process.platform === 'win32',
       env: proc.env,
     });

@@ -3,20 +3,37 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
 import cors from 'cors';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
-import type { ContextualAssistantPort, PersistencePort, RecoveryWorkflowPort, SupplierId } from '@carbonclear/shared';
+import {
+  createAgentRuntime,
+  createContextualAssistant,
+  createLlmClientFromEnv,
+} from '@carbonclear/agents';
+import { deterministicOptimizer } from '@carbonclear/optimizer';
+import type {
+  BenchmarkOffer,
+  ContextualAssistantPort,
+  PersistencePort,
+  RecoveryWorkflowPort,
+  SupplierId,
+} from '@carbonclear/shared';
 import { openDatabase } from './db/connection.js';
 import { createRepository } from './db/repository.js';
-import { seedRecoveryBaseline } from './db/seed.js';
+import { loadBuyerFixture, seedRecoveryBaseline } from './db/seed.js';
+import { PolicyGateway } from './gateway/policy-gateway.js';
+import { createRecoveryWorkflow } from './orchestrator/recovery-workflow.js';
 import { registerAgUiRoutes } from './routes/agui.js';
 import { registerApiRoutes } from './routes/api.js';
 import { createMockContextualAssistant, createMockRecoveryWorkflow } from './routes/mock-ports.js';
 
 /**
  * CarbonClear Core Buyer Backend Entrypoint (:4000).
- * Boots SQLite (6 tables + PO #1042 seed), AG-UI 1.0 transport and REST routes around an injected
- * RecoveryWorkflowPort. Defaults to the deterministic mock ports until #12 wires the live
- * orchestrator, agents, PolicyGateway and optimizer through `createApiApp(deps)`.
- * Owned by Claude 1 Pro (Full-Stack Engineer).
+ * Boots SQLite (6 tables + PO #1042 seed), AG-UI 1.0 SSE transport, and REST routes wired to the
+ * live integrated components (PolicyGateway, RecoveryAgent & NegotiationAgent, ContextualAssistant,
+ * deterministicOptimizer, shared workflow orchestrator, and SQLite repository).
+ *
+ * Retain explicit `WORKFLOW_MODE=mock` opt-in solely for isolated API tests without live peers;
+ * default runtime path is strictly `live`.
+ * Wired by Gemini 4 Neon Ultra (#12 — Integration Owner) on top of Claude 1 Pro's #14 bootstrap.
  */
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -76,37 +93,81 @@ export function resolveDbPath(raw: string | undefined): string {
   return resolve(REPO_ROOT, value);
 }
 
-/** Default wiring: real SQLite persistence + deterministic mock workflow & assistant (pre-#12). */
+/**
+ * Default runtime wiring: real SQLite persistence, live PolicyGateway (A2A v1.0),
+ * deterministicOptimizer, RecoveryAgent + NegotiationAgent, ContextualAssistant, and
+ * shared Sourcing/Recovery workflow orchestrator.
+ *
+ * Set `WORKFLOW_MODE=mock` explicitly only for isolated API testing without peer servers.
+ */
 export function createDefaultDeps(env: NodeJS.ProcessEnv = process.env): ApiDeps {
   const db = openDatabase(resolveDbPath(env.SQLITE_DB_PATH));
   seedRecoveryBaseline(db);
   const repository = createRepository(db);
-  const workflow = createMockRecoveryWorkflow({ persistence: repository, stepDelayMs: Number(env.MOCK_STEP_DELAY_MS ?? 450) });
+  const peerUrls: Record<SupplierId, string> = {
+    B: env.PEER_B_URL ?? 'http://localhost:4101',
+    C: env.PEER_C_URL ?? 'http://localhost:4102',
+    D: env.PEER_D_URL ?? 'http://localhost:4103',
+  };
+  const corsOrigin = env.CORS_ORIGIN
+    ? env.CORS_ORIGIN.split(',').map((s) => s.trim())
+    : undefined;
+
+  if ((env.WORKFLOW_MODE ?? 'live').trim().toLowerCase() === 'mock') {
+    const mockWorkflow = createMockRecoveryWorkflow({
+      persistence: repository,
+      stepDelayMs: Number(env.MOCK_STEP_DELAY_MS ?? 450),
+    });
+    return {
+      db,
+      repository,
+      workflow: mockWorkflow,
+      workflowProvider: 'mock',
+      llmMode: 'REPLAY',
+      assistant: createMockContextualAssistant(),
+      peerUrls,
+      ...(corsOrigin ? { corsOrigin } : {}),
+      applyLocalScenario: (patch) => mockWorkflow.setScenario(patch),
+      resetLocalScenario: () => mockWorkflow.resetScenario(),
+    };
+  }
+
+  const llm = createLlmClientFromEnv(env);
+  const gateway = new PolicyGateway();
+  const agents = createAgentRuntime(llm);
+  const assistant = createContextualAssistant(llm);
+  const benchmarkA = loadBuyerFixture().benchmarkA as unknown as BenchmarkOffer;
+  const workflow = createRecoveryWorkflow({
+    persistence: repository,
+    optimizer: deterministicOptimizer,
+    gateway,
+    agents,
+    benchmarkA,
+    llmMode: llm.mode,
+  });
+
   return {
     db,
     repository,
     workflow,
-    workflowProvider: 'mock',
-    llmMode: 'REPLAY',
-    assistant: createMockContextualAssistant(),
-    peerUrls: {
-      B: env.PEER_B_URL ?? 'http://localhost:4101',
-      C: env.PEER_C_URL ?? 'http://localhost:4102',
-      D: env.PEER_D_URL ?? 'http://localhost:4103',
-    },
-    ...(env.CORS_ORIGIN ? { corsOrigin: env.CORS_ORIGIN.split(',').map((s) => s.trim()) } : {}),
-    applyLocalScenario: (patch) => workflow.setScenario(patch),
-    resetLocalScenario: () => workflow.resetScenario(),
+    workflowProvider: 'live',
+    llmMode: llm.mode,
+    assistant,
+    peerUrls,
+    ...(corsOrigin ? { corsOrigin } : {}),
   };
 }
 
-const isMainModule = process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+const isMainModule =
+  process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 
 if (isMainModule) {
   const port = Number(process.env.API_PORT ?? process.env.PORT ?? 4000);
   const deps = createDefaultDeps();
   const server = createApiApp(deps).listen(port, () => {
-    console.log(`[api] CarbonClear API on http://localhost:${port} (workflow: ${deps.workflowProvider}, LLM: ${deps.llmMode})`);
+    console.log(
+      `[api] CarbonClear API on http://localhost:${port} (workflow: ${deps.workflowProvider}, LLM: ${deps.llmMode})`,
+    );
   });
   const shutdown = () => {
     server.close(() => {

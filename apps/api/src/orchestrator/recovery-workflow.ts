@@ -42,6 +42,15 @@ export interface RecoveryWorkflowDeps {
   now?: () => Date;
 }
 
+function combineEvaluatedPlans(
+  benchmarkA: EvaluatedPlan | null,
+  allPlans: EvaluatedPlan[],
+): EvaluatedPlan[] {
+  if (!benchmarkA) return [...allPlans];
+  if (allPlans.some((p) => p.isBenchmark)) return [...allPlans];
+  return [benchmarkA, ...allPlans];
+}
+
 function computeCanonicalPlanHash(input: {
   planId: string;
   revision: number;
@@ -668,7 +677,7 @@ export function createRecoveryWorkflow(deps: RecoveryWorkflowDeps): RecoveryWork
         parentOrderId,
         diagnosis,
         noFeasibleReason: `No evaluated plan fits within budget €${(request.budgetCents / 100).toLocaleString('en-US')} (${preConfirmResult.diagnosticCode}).`,
-        alternatives: preConfirmResult.allPlans,
+        alternatives: combineEvaluatedPlans(preConfirmResult.benchmarkA, preConfirmResult.allPlans),
         metricsExtra: {
           llmMode: activeLlmMode,
           diagnosticCode: preConfirmResult.diagnosticCode,
@@ -759,7 +768,7 @@ export function createRecoveryWorkflow(deps: RecoveryWorkflowDeps): RecoveryWork
         parentOrderId,
         diagnosis,
         noFeasibleReason: reason,
-        alternatives: finalResult.allPlans,
+        alternatives: combineEvaluatedPlans(finalResult.benchmarkA, finalResult.allPlans),
         metricsExtra: {
           llmMode: activeLlmMode,
           diagnosticCode: finalResult.diagnosticCode,
@@ -806,9 +815,19 @@ export function createRecoveryWorkflow(deps: RecoveryWorkflowDeps): RecoveryWork
       lines: winningPlan.lines,
     });
 
-    const preBargainEquivalent = phase1Result.allPlans.find(
-      (p) => p.planKey === winningPlan.planKey,
-    );
+    const winningLineSignature = winningPlan.lines
+      .map((l) => `${l.supplierId}:${l.routeId}:${l.qtyT}`)
+      .sort()
+      .join('|');
+    const preBargainEquivalent =
+      phase1Result.allPlans.find((p) => p.planKey === winningPlan.planKey) ??
+      phase1Result.allPlans.find(
+        (p) =>
+          p.lines
+            .map((l) => `${l.supplierId}:${l.routeId}:${l.qtyT}`)
+            .sort()
+            .join('|') === winningLineSignature,
+      );
     const negotiatedSavingsCents = preBargainEquivalent
       ? Math.max(0, preBargainEquivalent.landedCostCents - winningPlan.landedCostCents)
       : 0;
@@ -864,7 +883,7 @@ export function createRecoveryWorkflow(deps: RecoveryWorkflowDeps): RecoveryWork
       offerTermsFingerprint,
       pendingInterruptId: interruptId,
       winningPlan,
-      alternatives: finalResult.allPlans,
+      alternatives: combineEvaluatedPlans(finalResult.benchmarkA, finalResult.allPlans),
       metrics: {
         workflowMode: mode,
         llmMode: activeLlmMode,
