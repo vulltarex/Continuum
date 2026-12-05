@@ -1,4 +1,5 @@
 import type {
+  EvidenceDocument,
   MoneyCents,
   OfferConfirmationBinding,
   OfferDto,
@@ -47,6 +48,16 @@ export function buildOfferOriginMetadata(
 
   const country = readOptionalString(evidence, 'country');
   if (country) metadata.country = country;
+  const supplierRegistrationCountry = readOptionalString(evidence, 'supplierRegistrationCountry');
+  if (supplierRegistrationCountry) metadata.supplierRegistrationCountry = supplierRegistrationCountry;
+  const shipmentOriginCountry = readOptionalString(evidence, 'shipmentOriginCountry');
+  if (shipmentOriginCountry) metadata.shipmentOriginCountry = shipmentOriginCountry;
+  const customsOriginCountry = readOptionalString(evidence, 'customsOriginCountry');
+  if (customsOriginCountry) metadata.customsOriginCountry = customsOriginCountry;
+  const meltAndPourCountry = readOptionalString(evidence, 'meltAndPourCountry');
+  if (meltAndPourCountry) metadata.meltAndPourCountry = meltAndPourCountry;
+  const steelInputOriginCountry = readOptionalString(evidence, 'steelInputOriginCountry');
+  if (steelInputOriginCountry) metadata.steelInputOriginCountry = steelInputOriginCountry;
   if (option.routeLabel) metadata.routeLabel = option.routeLabel;
   const productionRoute = readOptionalString(evidence, 'productionRoute');
   if (productionRoute) metadata.productionRoute = productionRoute;
@@ -251,6 +262,34 @@ export class TrustedOfferRegistry {
       negotiationHistory: [...(existing.negotiationHistory ?? []), outboundEvent, inboundEvent],
     };
 
+    this.register(runId, [updated]);
+    return updated;
+  }
+
+  /**
+   * Appends received compliance evidence documents onto a registered offer without
+   * altering offer revision, confirmation binding, or commercial negotiation history.
+   */
+  attachComplianceEvidence(
+    runId: string,
+    offerId: string,
+    documents: EvidenceDocument[],
+  ): OfferDto {
+    const existing = this.require(runId, offerId);
+    if (documents.length === 0) return existing;
+
+    const merged = new Map<string, EvidenceDocument>();
+    for (const doc of existing.evidenceDocuments ?? []) {
+      merged.set(doc.documentId, doc);
+    }
+    for (const doc of documents) {
+      merged.set(doc.documentId, doc);
+    }
+
+    const updated: OfferDto = {
+      ...existing,
+      evidenceDocuments: [...merged.values()],
+    };
     this.register(runId, [updated]);
     return updated;
   }

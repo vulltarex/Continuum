@@ -133,6 +133,13 @@ function reasonCodesFor(
   if (!p.isBenchmark && p.lines.some((l) => wasNegotiated(offersById?.get(l.offerId)))) {
     codes.push('NEGOTIATED_DISCOUNT_APPLIED');
   }
+  if (!p.isBenchmark && p.categories) {
+    if (p.categories.includes('FASTEST_RECOVERY')) codes.push('FASTEST_RECOVERY');
+    if (p.categories.includes('LOWEST_PURCHASE_COST')) codes.push('LOWEST_PURCHASE_COST');
+    if (p.categories.includes('TRUSTED_ALTERNATIVE') || p.usesFavoriteSupplier) {
+      codes.push('TRUSTED_SUPPLIER_PREFERENCE');
+    }
+  }
   return codes;
 }
 
@@ -167,6 +174,15 @@ function summaryFor(p: EvaluatedPlan, isRecommended: boolean, request: RequestCo
           ? `${formatEur(nb)} lower economic cost than the benchmark.`
           : `${formatEur(-nb)} higher economic cost than the benchmark.`,
       );
+    }
+    if (p.categories?.includes('TRUSTED_ALTERNATIVE')) {
+      parts.push(
+        p.usesFavoriteSupplier
+          ? 'Matches buyer favorite and qualified supplier preference.'
+          : 'Matches qualified previously used supplier preference.',
+      );
+    } else if (p.usesFavoriteSupplier) {
+      parts.push('Includes a buyer favorite supplier.');
     }
   }
   return parts.join(' ');

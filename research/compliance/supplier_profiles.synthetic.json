@@ -1,0 +1,52 @@
+{
+  "_notice": "SYNTHETIC supplier history for the PoliHack demo (#44 §8 item 3). Names match fixtures/peers/*.json. No real company, order or certificate is represented. Field names follow the SupplierProfile contract described in #44.",
+  "synthetic": true,
+  "asOf": "2026-12-05",
+  "profiles": [
+    {
+      "supplierId": "B",
+      "supplierName": "Danube EU Steel Hub (Peer B — EU Regional Warehouse)",
+      "syntheticHistory": true,
+      "previouslyUsed": true,
+      "completedOrdersCount": 14,
+      "deliveredTonnageT": 2650,
+      "historicallyConforming": true,
+      "onTimeDeliveryRatePct": 96.4,
+      "qualificationStatus": "QUALIFIED",
+      "lastVerifiedAt": "2026-10-14",
+      "documentsOnFile": ["MILL_TEST_CERT_EN10204", "TECHNICAL_QUALIFICATION"],
+      "defaultFavorite": false,
+      "_rationale": "Regional EU stockist used for small spot top-ups. Goods already in EU free circulation, so CBAM, the 2026/1384 tariff quota and the melt-and-pour import declaration were handled by the importer of record, not the buyer. Not a default favourite, so favourite reranking does not move B1+C2 away from Recommended."
+    },
+    {
+      "supplierId": "C",
+      "supplierName": "Anatolia EAF Mill (Peer C — Non-EU Verified Simulated)",
+      "syntheticHistory": true,
+      "previouslyUsed": true,
+      "completedOrdersCount": 3,
+      "deliveredTonnageT": 750,
+      "historicallyConforming": true,
+      "onTimeDeliveryRatePct": 88.9,
+      "qualificationStatus": "QUALIFIED",
+      "lastVerifiedAt": "2026-10-22",
+      "documentsOnFile": ["MILL_TEST_CERT_EN10204", "ORIGIN_DECLARATION", "CBAM_INSTALLATION_ATTESTATION", "TECHNICAL_QUALIFICATION"],
+      "defaultFavorite": false,
+      "_rationale": "Newer non-EU EAF mill. Its MTC already carries melt-and-pour country and heat number, so after 1 Oct 2026 it passes 2026/1384 Art. 4 and 2026/1963 Art. 1(1) without an A2A evidence round-trip. One late delivery in three (88.9 %) keeps it off the favourite list."
+    },
+    {
+      "supplierId": "D",
+      "supplierName": "Black Sea BOF Works (Peer D — Non-EU Default Unverified)",
+      "syntheticHistory": true,
+      "previouslyUsed": true,
+      "completedOrdersCount": 6,
+      "deliveredTonnageT": 1500,
+      "historicallyConforming": true,
+      "onTimeDeliveryRatePct": 97.0,
+      "qualificationStatus": "QUALIFIED",
+      "lastVerifiedAt": "2026-03-12",
+      "documentsOnFile": ["TECHNICAL_QUALIFICATION"],
+      "defaultFavorite": true,
+      "_rationale": "Long-standing trusted supplier and buyer favourite, which drives the 'Trusted Alternative' tag for B1+D1. Its last verification (12 Mar 2026) predates the melt-and-pour requirement (applies from 1 Oct 2026), so the current lot still needs a lot-specific MTC with melt-and-pour country and heat number. Good history saves re-qualification (EN 10025 / TECHNICAL_QUALIFICATION) but never replaces per-lot legal evidence. In demo_restricted_origin the same favourite is BLOCKED because this lot's steel input is Russian-origin."
+    }
+  ]
+}

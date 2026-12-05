@@ -1,4 +1,6 @@
 import {
+  ComplianceEvidenceRequestPayloadSchema,
+  ComplianceEvidenceResponsePayloadSchema,
   computeExpiryIso,
   isOfferExpired,
   QuoteConfirmPayloadSchema,
@@ -8,11 +10,15 @@ import {
   QuoteResponsePayloadSchema,
   RfqDiscoveryPayloadSchema,
   type CbamEvidenceStatus,
+  type ComplianceEvidenceRequestInput,
   type ConfirmOfferInput,
   type CounterofferInput,
+  type DemoScenarioId,
+  type EvidenceDocument,
   type InboundDiscoveryResponse,
   type MoneyCents,
   type OfferConditions,
+  type PeerComplianceEvidenceResponse,
   type PeerQuoteResponse,
   type RfqDiscoveryInput,
   type SupplierId,
@@ -38,8 +44,31 @@ export interface PeerPrivatePolicy {
   firmQuoteReason?: string;
 }
 
+export type PeerEvidenceBehavior =
+  | 'provide_valid'
+  | 'provide_invalid'
+  | 'provide_mismatched_lot'
+  | 'provide_stale'
+  | 'refuse';
+
+export const ALLOWED_PEER_EVIDENCE_BEHAVIORS: readonly PeerEvidenceBehavior[] = Object.freeze([
+  'provide_valid',
+  'provide_invalid',
+  'provide_mismatched_lot',
+  'provide_stale',
+  'refuse',
+]);
+
+export interface PeerEvidencePolicy {
+  defaultDecision: 'PROVIDED' | 'PARTIAL' | 'UNAVAILABLE' | 'REFUSED';
+  documents: EvidenceDocument[];
+  supplementalDocuments?: EvidenceDocument[];
+  note?: string;
+}
+
 export interface PeerFixtureConfig {
   _syntheticNotice?: string;
+  scenarioId?: DemoScenarioId;
   supplierId: SupplierId;
   supplierName: string;
   port: number;
@@ -52,6 +81,7 @@ export interface PeerFixtureConfig {
   routes: PeerRouteFixture[];
   commercialTermsText: string;
   privatePolicy: PeerPrivatePolicy;
+  evidencePolicy?: PeerEvidencePolicy;
 }
 
 export interface NegotiatedQuoteRecord {
@@ -66,40 +96,101 @@ export interface NegotiatedQuoteRecord {
 }
 
 export interface PeerRuntimeState {
-  readonly config: PeerFixtureConfig;
+  readonly baseConfig: PeerFixtureConfig;
+  config: PeerFixtureConfig;
+  activeScenarioId: DemoScenarioId;
   activeLotMaxT: number;
+  evidenceBehavior: PeerEvidenceBehavior;
   readonly issuedRevisions: Map<string, number>;
   readonly negotiatedQuotes: Map<string, NegotiatedQuoteRecord>;
 }
 
 export function createPeerRuntimeState(config: PeerFixtureConfig): PeerRuntimeState {
   return {
+    baseConfig: config,
     config,
+    activeScenarioId: config.scenarioId ?? 'v4_frozen',
     activeLotMaxT: config.lotMaxT,
+    evidenceBehavior: 'provide_valid',
     issuedRevisions: new Map<string, number>(),
     negotiatedQuotes: new Map<string, NegotiatedQuoteRecord>(),
   };
 }
 
+export interface PeerOverrideInput {
+  lotMaxT?: number;
+  scenarioId?: DemoScenarioId;
+  scenarioConfig?: PeerFixtureConfig;
+  evidenceBehavior?: PeerEvidenceBehavior;
+}
+
+export interface PeerOverrideResult {
+  activeLotMaxT: number;
+  activeScenarioId: DemoScenarioId;
+  evidenceBehavior: PeerEvidenceBehavior;
+}
+
 export function applyPeerOverride(
   state: PeerRuntimeState,
-  override: { lotMaxT?: number },
-): { activeLotMaxT: number } {
+  override: PeerOverrideInput,
+): PeerOverrideResult {
+  if (override.evidenceBehavior !== undefined) {
+    if (!ALLOWED_PEER_EVIDENCE_BEHAVIORS.includes(override.evidenceBehavior)) {
+      throw new Error(
+        `INVALID_OVERRIDE: unsupported evidenceBehavior "${String(override.evidenceBehavior)}"`,
+      );
+    }
+  }
   if (override.lotMaxT !== undefined) {
     if (!Number.isInteger(override.lotMaxT) || override.lotMaxT < 0) {
-      throw new Error(`INVALID_OVERRIDE: lotMaxT must be a non-negative integer, got ${String(override.lotMaxT)}`);
+      throw new Error(
+        `INVALID_OVERRIDE: lotMaxT must be a non-negative integer, got ${String(override.lotMaxT)}`,
+      );
     }
+  }
+
+  if (override.scenarioConfig !== undefined) {
+    if (override.scenarioConfig.supplierId !== state.baseConfig.supplierId) {
+      throw new Error(
+        `INVALID_OVERRIDE: scenario supplierId "${override.scenarioConfig.supplierId}" != peer "${state.baseConfig.supplierId}"`,
+      );
+    }
+    state.config = override.scenarioConfig;
+    state.activeScenarioId =
+      override.scenarioId ?? override.scenarioConfig.scenarioId ?? 'v4_frozen';
+    state.activeLotMaxT = override.scenarioConfig.lotMaxT;
+    state.issuedRevisions.clear();
+    state.negotiatedQuotes.clear();
+  }
+
+  if (override.lotMaxT !== undefined) {
     state.activeLotMaxT = override.lotMaxT;
     state.negotiatedQuotes.clear();
   }
-  return { activeLotMaxT: state.activeLotMaxT };
+
+  if (override.evidenceBehavior !== undefined) {
+    state.evidenceBehavior = override.evidenceBehavior;
+  }
+
+  return {
+    activeLotMaxT: state.activeLotMaxT,
+    activeScenarioId: state.activeScenarioId,
+    evidenceBehavior: state.evidenceBehavior,
+  };
 }
 
-export function resetPeerRuntimeState(state: PeerRuntimeState): { activeLotMaxT: number } {
-  state.activeLotMaxT = state.config.lotMaxT;
+export function resetPeerRuntimeState(state: PeerRuntimeState): PeerOverrideResult {
+  state.config = state.baseConfig;
+  state.activeScenarioId = state.baseConfig.scenarioId ?? 'v4_frozen';
+  state.activeLotMaxT = state.baseConfig.lotMaxT;
+  state.evidenceBehavior = 'provide_valid';
   state.issuedRevisions.clear();
   state.negotiatedQuotes.clear();
-  return { activeLotMaxT: state.activeLotMaxT };
+  return {
+    activeLotMaxT: state.activeLotMaxT,
+    activeScenarioId: state.activeScenarioId,
+    evidenceBehavior: state.evidenceBehavior,
+  };
 }
 
 /**
@@ -552,5 +643,157 @@ export function evaluatePeerConfirmation(
     conditions: confirmedConditions,
     commercialTermsText: `Firm confirmation bound for ${input.qtyT} t on ${route.routeId} @ €${(input.expectedPriceCentsPerT / 100).toFixed(2)}/t (ETA Day ${route.etaDay}, 15-minute TTL, dispatch after buyer approval).`,
     expiresAt,
+  });
+}
+
+/**
+ * Evaluates a non-binding A2A v1.0 compliance.evidence_request against this isolated peer's
+ * scenario evidence policy and active test behavior override.
+ * Never fabricates real certificates: all synthetic demo documents stay tagged synthetic: true.
+ */
+export function evaluatePeerEvidenceRequest(
+  stateOrConfig: PeerRuntimeState | PeerFixtureConfig,
+  rawInput: ComplianceEvidenceRequestInput,
+  now: Date = new Date(),
+): PeerComplianceEvidenceResponse {
+  const state = 'config' in stateOrConfig ? stateOrConfig : createPeerRuntimeState(stateOrConfig);
+  const input = ComplianceEvidenceRequestPayloadSchema.parse(rawInput);
+  const { config } = state;
+  const issuedAt = now.toISOString();
+  const expiresAt = computeExpiryIso(now);
+
+  if (input.cnCode !== config.cnCode || input.lotId !== config.lotId) {
+    return ComplianceEvidenceResponsePayloadSchema.parse({
+      type: 'compliance.evidence_response',
+      commandId: input.commandId,
+      rfqId: input.rfqId,
+      supplierId: config.supplierId,
+      offerId: input.offerId,
+      offerRevision: input.offerRevision,
+      lotId: input.lotId,
+      decision: 'UNAVAILABLE',
+      evidenceBundle: [],
+      issuedAt,
+      expiresAt,
+      note: `${config.supplierName} has no evidence dossier for CN ${input.cnCode} / lot ${input.lotId}.`,
+    });
+  }
+
+  if (state.evidenceBehavior === 'refuse' || config.evidencePolicy?.defaultDecision === 'REFUSED') {
+    return ComplianceEvidenceResponsePayloadSchema.parse({
+      type: 'compliance.evidence_response',
+      commandId: input.commandId,
+      rfqId: input.rfqId,
+      supplierId: config.supplierId,
+      offerId: input.offerId,
+      offerRevision: input.offerRevision,
+      lotId: config.lotId,
+      decision: 'REFUSED',
+      evidenceBundle: [],
+      issuedAt,
+      expiresAt,
+      note: `${config.supplierName} declined to provide the requested compliance evidence for lot ${config.lotId}.`,
+    });
+  }
+
+  const policy = config.evidencePolicy;
+  if (!policy || policy.defaultDecision === 'UNAVAILABLE') {
+    return ComplianceEvidenceResponsePayloadSchema.parse({
+      type: 'compliance.evidence_response',
+      commandId: input.commandId,
+      rfqId: input.rfqId,
+      supplierId: config.supplierId,
+      offerId: input.offerId,
+      offerRevision: input.offerRevision,
+      lotId: config.lotId,
+      decision: 'UNAVAILABLE',
+      evidenceBundle: [],
+      issuedAt,
+      expiresAt,
+      note: `${config.supplierName} has no structured lot-level compliance evidence attached for ${config.lotId}.`,
+    });
+  }
+
+  const requestedSet = new Set(input.requestedEvidenceTypes);
+  const candidateDocs = [...policy.documents, ...(policy.supplementalDocuments ?? [])].filter((doc) =>
+    requestedSet.has(doc.evidenceType),
+  );
+
+  if (candidateDocs.length === 0) {
+    return ComplianceEvidenceResponsePayloadSchema.parse({
+      type: 'compliance.evidence_response',
+      commandId: input.commandId,
+      rfqId: input.rfqId,
+      supplierId: config.supplierId,
+      offerId: input.offerId,
+      offerRevision: input.offerRevision,
+      lotId: config.lotId,
+      decision: 'UNAVAILABLE',
+      evidenceBundle: [],
+      issuedAt,
+      expiresAt,
+      note: `${config.supplierName} does not hold ${input.requestedEvidenceTypes.join(', ')} for lot ${config.lotId}.`,
+    });
+  }
+
+  const boundDocs: EvidenceDocument[] = candidateDocs.map((doc) => {
+    const base: EvidenceDocument = {
+      ...doc,
+      supplierId: config.supplierId,
+      offerId: input.offerId,
+      offerRevision: input.offerRevision,
+      lotId: config.lotId,
+      cnCode: config.cnCode,
+      synthetic: true,
+    };
+
+    switch (state.evidenceBehavior) {
+      case 'provide_mismatched_lot':
+        return {
+          ...base,
+          lotId: `MISMATCHED-LOT-${config.supplierId}-999`,
+          summary: `Synthetic mismatched-lot evidence fault test for ${config.lotId}.`,
+        };
+      case 'provide_stale':
+        return {
+          ...base,
+          issuedAt: '2025-01-01T00:00:00.000Z',
+          expiresAt: '2025-06-01T00:00:00.000Z',
+          summary: `Synthetic expired evidence fault test for ${config.lotId}.`,
+        };
+      case 'provide_invalid':
+        return {
+          ...base,
+          verified: false,
+          documentRef: `PLACEHOLDER-INVALID-${config.supplierId}`,
+          summary: `Synthetic invalid unverified evidence fault test for ${config.lotId}.`,
+        };
+      case 'provide_valid':
+      default:
+        return base;
+    }
+  });
+
+  const returnedTypes = new Set(boundDocs.map((d) => d.evidenceType));
+  const allRequestedReturned = input.requestedEvidenceTypes.every((t) => returnedTypes.has(t));
+  const decision: PeerComplianceEvidenceResponse['decision'] = allRequestedReturned
+    ? 'PROVIDED'
+    : 'PARTIAL';
+
+  return ComplianceEvidenceResponsePayloadSchema.parse({
+    type: 'compliance.evidence_response',
+    commandId: input.commandId,
+    rfqId: input.rfqId,
+    supplierId: config.supplierId,
+    offerId: input.offerId,
+    offerRevision: input.offerRevision,
+    lotId: config.lotId,
+    decision,
+    evidenceBundle: boundDocs,
+    issuedAt,
+    expiresAt,
+    note:
+      policy.note ??
+      `Provided ${boundDocs.length} synthetic lot-bound evidence document(s) for ${config.lotId}.`,
   });
 }

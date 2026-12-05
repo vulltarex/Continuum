@@ -2,17 +2,22 @@ import {
   isConfirmedOfferAllocationValid,
   parseExpiryTimestampMs,
   type BenchmarkOffer,
+  type BuyerPreferences,
+  type ComplianceStatus,
   type EvaluatedPlan,
   type MoneyCents,
+  type OfferComplianceSummary,
   type OfferDto,
   type OfferEligibilityReasonCode,
   type OptimizerPort,
   type OptimizerResult,
   type PlanLine,
   type RequestConfig,
+  type SupplierProfile,
   type WorkflowMode,
 } from '@carbonclear/shared';
 import { computeInternalBargainTargets } from './bargaining-targets.js';
+import { classifyCandidatePlans } from './candidate-classifier.js';
 import { isValidCbamRate, SYNTHETIC_CBAM_RATES_CENTS_PER_T, resolveCbamRateCentsPerT } from './cbam.js';
 import {
   annotatePlans,
@@ -36,6 +41,12 @@ export interface EvaluateOptions {
   nowIso?: string;
   /** CN codes the optimizer will plan for. Defaults to DEFAULT_SUPPORTED_MATERIALS. */
   supportedMaterials?: readonly string[];
+  /** Deterministic compliance evaluations keyed by offerId. Non-PASS offers are strictly excluded from plans. */
+  complianceByOfferId?: Record<string, OfferComplianceSummary>;
+  /** Supplier qualification & historical profiles used for transparent alternative classification. */
+  supplierProfiles?: SupplierProfile[];
+  /** Buyer preference settings (favorites & optional trustedOnly filter). Never overrides compliance. */
+  preferences?: BuyerPreferences;
 }
 
 /** Internal screening result for one offer (one per input offer, in canonical order). */
@@ -145,10 +156,27 @@ function hasValidOfferTerms(offer: OfferDto): boolean {
   return Number.isSafeInteger(offer.deliveredPriceCentsPerT) && offer.deliveredPriceCentsPerT > 0;
 }
 
+function complianceStatusToReasonCode(status: ComplianceStatus): OfferEligibilityReasonCode {
+  switch (status) {
+    case 'BLOCKED':
+      return 'COMPLIANCE_BLOCKED';
+    case 'EVIDENCE_REQUESTED':
+      return 'COMPLIANCE_EVIDENCE_REQUIRED';
+    case 'REVIEW_REQUIRED':
+      return 'COMPLIANCE_REVIEW_REQUIRED';
+    case 'STALE':
+      return 'COMPLIANCE_STALE';
+    case 'UNRESOLVED':
+    default:
+      return 'COMPLIANCE_UNRESOLVED';
+  }
+}
+
 export function screenOffers(
   offers: OfferDto[],
   request: RequestConfig,
   nowMs: number,
+  complianceByOfferId?: Record<string, OfferComplianceSummary>,
 ): OfferScreening[] {
   const sorted = [...offers].sort(compareOffersCanonical);
   const activeBySupplierRoute = new Map<string, OfferDto>();
@@ -228,6 +256,23 @@ export function screenOffers(
         screening.notes.push('INVALID_CONFIRMED_QTY: confirmed status without a valid confirmed quantity.');
         continue;
       }
+    }
+
+    const compliance =
+      complianceByOfferId !== undefined
+        ? complianceByOfferId[offer.id]
+        : offer.compliance ?? undefined;
+    if (complianceByOfferId !== undefined && compliance === undefined) {
+      screening.reasonCodes.push('COMPLIANCE_UNRESOLVED');
+      screening.notes.push(
+        'Compliance status UNRESOLVED: deterministic compliance evaluation is missing for this offer.',
+      );
+      continue;
+    }
+    if (compliance !== undefined && compliance.overallStatus !== 'PASS') {
+      screening.reasonCodes.push(complianceStatusToReasonCode(compliance.overallStatus));
+      screening.notes.push(`Compliance status ${compliance.overallStatus}: ${compliance.summary}`);
+      continue;
     }
 
     if (offer.etaDay > request.deliveryDeadlineDay) {
@@ -578,20 +623,65 @@ export function evaluateOffers(
     };
   }
 
-  const screenings = screenOffers(offers, request, nowMs);
+  const screenings = screenOffers(offers, request, nowMs, options.complianceByOfferId);
   const eligible = screenings.filter((s) => s.eligible);
   const plans = enumerateAllocations(eligible, request).map(({ planKey, allocations }) =>
     evaluateAllocationPlan(planKey, allocations, request, mode, nowMs),
   );
   plans.sort(comparePlans);
 
-  const recommendedPlan = plans.find((p) => planTier(p) === 0) ?? plans.find((p) => planTier(p) === 1) ?? null;
+  let recommendedPlan = plans.find((p) => planTier(p) === 0) ?? plans.find((p) => planTier(p) === 1) ?? null;
+
+  const hasComplianceGate =
+    options.complianceByOfferId !== undefined || offers.some((o) => o.compliance != null);
+  const hasClassificationContext =
+    hasComplianceGate || options.supplierProfiles !== undefined || options.preferences !== undefined;
+
+  if (hasComplianceGate) {
+    for (const p of plans) {
+      p.complianceStatus = 'PASS';
+    }
+  }
+
+  if (hasClassificationContext) {
+    const classification = classifyCandidatePlans({
+      result: {
+        mode,
+        benchmarkA: bench,
+        allPlans: plans,
+        recommendedPlan,
+        diagnosticCode: 'OPTIMAL_CONTINUITY',
+      },
+      ...(options.supplierProfiles !== undefined ? { supplierProfiles: options.supplierProfiles } : {}),
+      ...(options.preferences !== undefined ? { preferences: options.preferences } : {}),
+    });
+
+    if (options.preferences?.trustedOnly === true) {
+      recommendedPlan = classification.recommendedPlan;
+    }
+
+    for (const p of plans) {
+      p.categories = classification.categoriesByPlanKey[p.planKey] ?? [];
+      p.usesFavoriteSupplier =
+        (classification.trustSignalsByPlanKey[p.planKey]?.favoriteSuppliersMatched.length ?? 0) > 0;
+    }
+  }
 
   let diagnosticCode: OptimizerResult['diagnosticCode'];
-  if (plans.some((p) => planTier(p) === 0)) diagnosticCode = 'OPTIMAL_CONTINUITY';
-  else if (plans.some((p) => planTier(p) === 2)) diagnosticCode = 'NO_CONTINUITY_PLAN_WITHIN_BUDGET';
-  else if (plans.some((p) => planTier(p) === 1)) diagnosticCode = 'DOWNTIME_FALLBACK_ONLY';
-  else diagnosticCode = 'NO_FEASIBLE_PLAN';
+  if (options.preferences?.trustedOnly === true) {
+    if (recommendedPlan && planTier(recommendedPlan) === 0) diagnosticCode = 'OPTIMAL_CONTINUITY';
+    else if (recommendedPlan && planTier(recommendedPlan) === 1) diagnosticCode = 'DOWNTIME_FALLBACK_ONLY';
+    else if (plans.some((p) => planTier(p) === 2)) diagnosticCode = 'NO_CONTINUITY_PLAN_WITHIN_BUDGET';
+    else diagnosticCode = 'NO_FEASIBLE_PLAN';
+  } else if (plans.some((p) => planTier(p) === 0)) {
+    diagnosticCode = 'OPTIMAL_CONTINUITY';
+  } else if (plans.some((p) => planTier(p) === 2)) {
+    diagnosticCode = 'NO_CONTINUITY_PLAN_WITHIN_BUDGET';
+  } else if (plans.some((p) => planTier(p) === 1)) {
+    diagnosticCode = 'DOWNTIME_FALLBACK_ONLY';
+  } else {
+    diagnosticCode = 'NO_FEASIBLE_PLAN';
+  }
 
   if (bench) {
     for (const p of plans) {
@@ -639,10 +729,14 @@ export function computeNegotiatedSavingsCents(
 /** Factory so the API wiring (#12) can pass a different supported-material list. */
 export function createDeterministicOptimizer(config: { supportedMaterials?: readonly string[] } = {}): OptimizerPort {
   return {
-    evaluateAll(offers, request, benchmarkA, nowIso) {
+    evaluateAll(offers, request, benchmarkA, nowIso, options) {
+      const resolvedNowIso = options?.nowIso ?? nowIso;
       return evaluateOffers(offers, request, benchmarkA, {
-        ...(nowIso !== undefined ? { nowIso } : {}),
+        ...(resolvedNowIso !== undefined ? { nowIso: resolvedNowIso } : {}),
         ...(config.supportedMaterials !== undefined ? { supportedMaterials: config.supportedMaterials } : {}),
+        ...(options?.complianceByOfferId !== undefined ? { complianceByOfferId: options.complianceByOfferId } : {}),
+        ...(options?.supplierProfiles !== undefined ? { supplierProfiles: options.supplierProfiles } : {}),
+        ...(options?.preferences !== undefined ? { preferences: options.preferences } : {}),
       });
     },
     computeInternalBargainTargets,
