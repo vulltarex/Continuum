@@ -64,6 +64,8 @@ Before evaluating market niches, we ground the technical evaluation in the four 
 
 ### Opportunity #1 (Score: 92/100): CarbonClear Agent — EU & UK CBAM Definitive-Regime Importer & Supplier Emissions Reconciliation Platform
 
+**CarbonClear revision, 5 December 2026.** The team is considering a mill-led, co-funded verification product for PoliHack. Its revised economics, competitor review and all 23 sections are in the [CarbonClear product memo](./carbonclear-revised-model.md). The analysis below records the original EU/UK concept.
+
 #### 1. Product Concept
 **CarbonClear Agent** is an agent-native carbon border compliance and financial optimization web application for EU Authorized CBAM Declarants (definitive phase live January 1, 2026) and UK CBAM importers (going live January 1, 2027). Rather than acting as a static carbon calculator, CarbonClear deploys an importer-side **Compliance & Treasury Agent** that continuously ingests unstructured customs declarations and commercial invoices, monitors cumulative tonnage/value cliffs (50 tonnes in the EU; £50,000 in the UK), negotiates verified installation-level emissions and foreign carbon-price-relief artifacts directly with non-EU supplier agents over **A2A**, decides financially when verified actual data beats escalating default markups, and streams interactive decision/approval surfaces over **A2UI + AG-UI** before compiling statutory CBAM Registry XML filings.
 
