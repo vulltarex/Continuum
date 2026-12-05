@@ -86,7 +86,7 @@ code { font-family: "SFMono-Regular", Consolas, monospace; font-size: 10px; }
   background: #fff;
 }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; letter-spacing: -.45px; }
-.brand > svg { color: #4a6650; }
+.brand > svg { color: #30392b; }
 .brand strong { font-weight: 650; }
 .brand .muted { font-size: 12px; font-weight: 400; letter-spacing: 0; }
 .brand-divider { height: 17px; margin: 0 6px; border-left: 1px solid #e1e4dc; }

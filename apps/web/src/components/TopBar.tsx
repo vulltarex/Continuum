@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Leaf, Radio } from 'lucide-react';
+import { ChevronDown, Infinity, Radio } from 'lucide-react';
 import type { CarbonClearUiState, DemoRole } from '@carbonclear/shared';
 import { Badge } from './ui/primitives.js';
 import { money, words } from '../lib/format.js';
@@ -32,7 +32,7 @@ export function TopBar({ state, actorRole, onRoleChange, disabled, onScenario, o
     return () => { mounted = false; window.clearInterval(timer); };
   }, []);
   return <header className="topbar">
-    <div className="brand"><Leaf size={21} /><strong>CarbonClear</strong><span className="brand-divider" /><span className="muted">Control room</span></div>
+    <div className="brand"><Infinity size={24} strokeWidth={1.8} aria-hidden="true" /><strong>Continuum</strong><span className="brand-divider" /><span className="muted">Control room</span></div>
     <Badge tone="warn">SYNTHETIC DEMO DATA</Badge>
     <Badge tone={state?.llmMode === 'LIVE' ? 'good' : 'muted'}><Radio size={11} /> {state ? state.llmMode === 'LIVE' ? 'LIVE LLM' : 'REPLAY MODE' : 'CONNECTING'}</Badge>
     <div className="topbar-spacer" />
