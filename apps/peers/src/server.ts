@@ -1,8 +1,304 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { Role, type AgentCard, type Message } from '@a2a-js/sdk';
+import {
+  AgentEvent,
+  DefaultRequestHandler,
+  InMemoryTaskStore,
+  type AgentExecutor,
+  type ExecutionEventBus,
+  type RequestContext,
+} from '@a2a-js/sdk/server';
+import { agentCardHandler, jsonRpcHandler, UserBuilder } from '@a2a-js/sdk/server/express';
+import {
+  OutboundA2aPayloadSchema,
+  type SupplierId,
+} from '@carbonclear/shared';
+import {
+  applyPeerOverride,
+  createPeerRuntimeState,
+  evaluatePeerConfirmation,
+  evaluatePeerCounteroffer,
+  evaluatePeerDiscovery,
+  resetPeerRuntimeState,
+  type PeerFixtureConfig,
+  type PeerRuntimeState,
+} from './policy-engine.js';
+
+export interface StartPeerServerOptions {
+  /** Override listen port (use 0 for ephemeral test port). Defaults to PEER_<ID>_PORT env var or fixture port. */
+  port?: number;
+  /** Bind host. Defaults to 127.0.0.1. */
+  host?: string;
+  /** Optional clock provider for deterministic tests. */
+  now?: () => Date;
+}
+
+export interface RunningPeerServer {
+  readonly peerId: SupplierId;
+  readonly port: number;
+  readonly baseUrl: string;
+  readonly agentCardUrl: string;
+  readonly jsonRpcUrl: string;
+  readonly server: Server;
+  readonly state: PeerRuntimeState;
+  close(): Promise<void>;
+}
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+
 /**
- * A2A v1.0 Express server (@a2a-js/sdk@1.3.0: agentCardHandler + jsonRpcHandler).
- * Exposes /.well-known/agent-card.json and POST /a2a/jsonrpc for a single isolated peer.
- * Owned by Gemini 4 Neon Ultra (Lead Engineer & Agentic Systems).
+ * Loads ONLY this peer's isolated fixture file (fixtures/peers/peer_<ID>.json).
+ * Never reads buyer fixtures or sibling peer fixtures.
  */
-export async function startPeerServer(peerId: 'B' | 'C' | 'D'): Promise<void> {
-  throw new Error(`TODO(Gemini 4 Neon Ultra): boot @a2a-js/sdk server for isolated peer ${peerId}`);
+export function loadIsolatedPeerFixture(peerId: SupplierId): PeerFixtureConfig {
+  const fixturePath = resolve(repoRoot, 'fixtures', 'peers', `peer_${peerId}.json`);
+  const raw = readFileSync(fixturePath, 'utf8');
+  const parsed = JSON.parse(raw) as PeerFixtureConfig;
+  if (parsed.supplierId !== peerId) {
+    throw new Error(`Peer fixture mismatch: expected supplierId=${peerId}, got ${String(parsed.supplierId)}`);
+  }
+  return parsed;
+}
+
+function buildPeerAgentCard(config: PeerFixtureConfig, baseUrl: string): AgentCard {
+  const jsonRpcUrl = `${baseUrl}/a2a/jsonrpc`;
+  return {
+    name: config.supplierName,
+    description: `Isolated CarbonClear A2A v1.0 supplier peer (${config.supplierId}) quoting CN ${config.cnCode}.`,
+    supportedInterfaces: [
+      {
+        url: jsonRpcUrl,
+        protocolBinding: 'JSONRPC',
+        protocolVersion: '1.0',
+        tenant: '',
+      },
+    ],
+    provider: {
+      organization: config.supplierName,
+      url: baseUrl,
+    },
+    version: '1.0.0',
+    capabilities: {
+      streaming: false,
+      pushNotifications: false,
+      extensions: [],
+      extendedAgentCard: false,
+    },
+    securitySchemes: {},
+    securityRequirements: [],
+    defaultInputModes: ['application/json'],
+    defaultOutputModes: ['application/json'],
+    skills: [
+      {
+        id: `quote-${config.supplierId.toLowerCase()}`,
+        name: 'Steel Supply Quoting & Non-Binding Negotiation',
+        description: `Handles rfq.discovery, quote.counteroffer, and quote.confirm for CN ${config.cnCode}.`,
+        tags: ['procurement', 'steel', 'cbam', `cn-${config.cnCode}`],
+        examples: ['rfq.discovery', 'quote.counteroffer', 'quote.confirm'],
+        inputModes: ['application/json'],
+        outputModes: ['application/json'],
+        securityRequirements: [],
+      },
+    ],
+    signatures: [],
+  };
+}
+
+function extractInboundDataPayload(message: Message): unknown {
+  for (const part of message.parts) {
+    if (part.content?.$case === 'data') {
+      return part.content.value;
+    }
+    if (part.content?.$case === 'text') {
+      try {
+        return JSON.parse(part.content.value);
+      } catch {
+        // ignore non-JSON text part
+      }
+    }
+  }
+  throw new Error('A2A_INVALID_PAYLOAD: message contains no structured JSON data part');
+}
+
+function createPeerExecutor(state: PeerRuntimeState, nowFn: () => Date): AgentExecutor {
+  return {
+    async execute(requestContext: RequestContext, eventBus: ExecutionEventBus): Promise<void> {
+      const rawPayload = extractInboundDataPayload(requestContext.userMessage);
+      const parsed = OutboundA2aPayloadSchema.parse(rawPayload);
+      const now = nowFn();
+
+      let responsePayload: unknown;
+      switch (parsed.type) {
+        case 'rfq.discovery':
+          responsePayload = evaluatePeerDiscovery(state, parsed, now);
+          break;
+        case 'quote.counteroffer':
+          responsePayload = evaluatePeerCounteroffer(state, parsed, now);
+          break;
+        case 'quote.confirm':
+          responsePayload = evaluatePeerConfirmation(state, parsed, now);
+          break;
+      }
+
+      const replyMessage: Message = {
+        messageId: randomUUID(),
+        contextId: requestContext.contextId,
+        taskId: '',
+        role: Role.ROLE_AGENT,
+        parts: [
+          {
+            content: { $case: 'data', value: responsePayload },
+            mediaType: 'application/json',
+            filename: '',
+            metadata: undefined,
+          },
+        ],
+        metadata: undefined,
+        extensions: [],
+        referenceTaskIds: [],
+      };
+
+      eventBus.publish(AgentEvent.message(replyMessage));
+      eventBus.finished();
+    },
+
+    async cancelTask(_taskId: string, eventBus: ExecutionEventBus): Promise<void> {
+      eventBus.finished();
+    },
+  };
+}
+
+function resolvePeerPort(peerId: SupplierId, config: PeerFixtureConfig, explicitPort?: number): number {
+  if (explicitPort !== undefined) {
+    return explicitPort;
+  }
+  const envKey = `PEER_${peerId}_PORT`;
+  const envRaw = process.env[envKey];
+  if (envRaw !== undefined && envRaw.trim().length > 0) {
+    const parsed = Number(envRaw);
+    if (Number.isInteger(parsed) && parsed >= 0) {
+      return parsed;
+    }
+  }
+  return config.port;
+}
+
+/**
+ * Boots an isolated A2A v1.0 Express server (@a2a-js/sdk@1.3.0) for a single supplier peer (B, C, or D).
+ * Exposes:
+ *  - GET /.well-known/agent-card.json (A2A v1.0 AgentCard, cache maxAge: 0)
+ *  - POST /a2a/jsonrpc (A2A v1.0 JSON-RPC SendMessage handler; no global express.json ahead of it)
+ *  - GET /health
+ *  - POST /dev/override ({ lotMaxT?: number }) & POST /dev/reset (localhost Q&A harness; never exposes privatePolicy)
+ */
+export async function startPeerServer(
+  peerId: SupplierId,
+  options: StartPeerServerOptions = {},
+): Promise<RunningPeerServer> {
+  const config = loadIsolatedPeerFixture(peerId);
+  const state = createPeerRuntimeState(config);
+  const host = options.host ?? '127.0.0.1';
+  const requestedPort = resolvePeerPort(peerId, config, options.port);
+  const nowFn = options.now ?? (() => new Date());
+
+  // Bind socket first so ephemeral port 0 resolves before building AgentCard supportedInterfaces URL.
+  const server = createServer();
+  await new Promise<void>((resolveListen, rejectListen) => {
+    server.once('error', rejectListen);
+    server.listen(requestedPort, host, () => {
+      server.off('error', rejectListen);
+      resolveListen();
+    });
+  });
+
+  const addr = server.address() as AddressInfo;
+  const actualPort = addr.port;
+  const baseUrl = `http://${host === '0.0.0.0' ? 'localhost' : host}:${actualPort}`;
+  const agentCard = buildPeerAgentCard(config, baseUrl);
+  const taskStore = new InMemoryTaskStore();
+  const executor = createPeerExecutor(state, nowFn);
+  const requestHandler = new DefaultRequestHandler(agentCard, taskStore, executor);
+
+  const app = express();
+
+  app.get('/health', (_req, res) => {
+    res.json({
+      status: 'ok',
+      peerId: config.supplierId,
+      supplierName: config.supplierName,
+      cnCode: config.cnCode,
+      activeLotMaxT: state.activeLotMaxT,
+      protocol: 'A2A v1.0',
+    });
+  });
+
+  app.use(
+    '/.well-known/agent-card.json',
+    agentCardHandler({
+      agentCardProvider: requestHandler,
+      cache: { maxAge: 0 },
+    }),
+  );
+
+  // Mount jsonRpcHandler WITHOUT global express.json() ahead of it so @a2a-js/sdk contentTypeGuard works cleanly.
+  app.use(
+    '/a2a/jsonrpc',
+    jsonRpcHandler({
+      requestHandler,
+      userBuilder: UserBuilder.noAuthentication,
+    }),
+  );
+
+  // Localhost Q&A harness endpoints (never expose privatePolicy).
+  app.post('/dev/override', express.json(), (req, res) => {
+    try {
+      const body = (req.body ?? {}) as { lotMaxT?: number };
+      const updated = applyPeerOverride(state, body);
+      res.json({
+        ok: true,
+        peerId: config.supplierId,
+        activeLotMaxT: updated.activeLotMaxT,
+      });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.post('/dev/reset', express.json(), (_req, res) => {
+    const restored = resetPeerRuntimeState(state);
+    res.json({
+      ok: true,
+      peerId: config.supplierId,
+      activeLotMaxT: restored.activeLotMaxT,
+    });
+  });
+
+  server.on('request', app);
+
+  return {
+    peerId,
+    port: actualPort,
+    baseUrl,
+    agentCardUrl: `${baseUrl}/.well-known/agent-card.json`,
+    jsonRpcUrl: `${baseUrl}/a2a/jsonrpc`,
+    server,
+    state,
+    close(): Promise<void> {
+      return new Promise((resolveClose, rejectClose) => {
+        server.close((err) => {
+          if (err) rejectClose(err);
+          else resolveClose();
+        });
+      });
+    },
+  };
 }

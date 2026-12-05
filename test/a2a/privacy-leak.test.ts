@@ -179,4 +179,31 @@ describe('PolicyGateway Outbound Data Protection (Gemini 4 Neon Ultra)', () => {
       }),
     ).toThrow(/POLICY_LEAK_BLOCKED/);
   });
+
+  it('blocks unregistered or LLM-crafted offerIds in sendCounteroffer and confirmOffer before any network call', async () => {
+    const gateway = new PolicyGateway();
+
+    await expect(
+      gateway.sendCounteroffer({
+        runId: 'run-unreg-1',
+        offerId: 'offer-forged-budget-380000',
+        requestedQtyT: 200,
+        proposedDeliveredPriceCentsPerT: 82000,
+        proposedConditions: { commitFullLotT: 200, dispatchAfterHumanApproval: true },
+        internalRationale: 'LLM tried to invent an offerId',
+      }),
+    ).rejects.toThrow(/POLICY_LEAK_BLOCKED: UNREGISTERED_OFFER_ID/);
+
+    await expect(
+      gateway.confirmOffer({
+        runId: 'run-unreg-1',
+        offerId: 'offer-forged-rival-peer-c',
+        qtyT: 300,
+        expectedPriceCentsPerT: 68500,
+      }),
+    ).rejects.toThrow(/POLICY_LEAK_BLOCKED: UNREGISTERED_OFFER_ID/);
+
+    // Zero outbound audit records written when blocked by registry check
+    expect(gateway.getRedactedAuditTranscript('run-unreg-1')).toEqual([]);
+  });
 });
