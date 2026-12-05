@@ -12,7 +12,21 @@ if (!peerId || !['B', 'C', 'D'].includes(peerId)) {
   process.exit(1);
 }
 
-startPeerServer(peerId).catch((err) => {
-  console.error(`[peer-${peerId}] fatal startup error:`, err);
-  process.exit(1);
-});
+startPeerServer(peerId)
+  .then((running) => {
+    console.log(
+      `[peer-${running.peerId}] A2A v1.0 server listening on ${running.baseUrl} (card: ${running.agentCardUrl})`,
+    );
+
+    const shutdown = (signal: string) => {
+      console.log(`[peer-${running.peerId}] Received ${signal}, shutting down...`);
+      void running.close().finally(() => process.exit(0));
+    };
+
+    process.on('SIGINT', () => shutdown('SIGINT'));
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+  })
+  .catch((err) => {
+    console.error(`[peer-${peerId}] fatal startup error:`, err);
+    process.exit(1);
+  });
