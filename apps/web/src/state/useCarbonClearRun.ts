@@ -77,6 +77,8 @@ export interface UseCarbonClearRunExtras {
   triggerRegulatoryReplay: (updateId?: string) => Promise<void>;
   setDemoScenario: (scenarioId: DemoScenarioId) => Promise<void>;
   isConfirmingCandidate: boolean;
+  /** Thread that most recently ran a live AG-UI stream in this session (drives paced timeline reveal without replaying F5 reloads). */
+  lastLiveThreadId: string | null;
   threadId: string;
   actorRole: DemoRole;
   setActorRole: (role: DemoRole) => void;
@@ -213,6 +215,7 @@ export function useCarbonClearRun(): UseCarbonClearRun {
   const [isStreaming, setIsStreaming] = useState(false);
   const [actorRole, setActorRole] = useState<DemoRole>('Achizitor');
   const [isConfirmingCandidate, setIsConfirmingCandidate] = useState(false);
+  const [lastLiveThreadId, setLastLiveThreadId] = useState<string | null>(null);
   const streamingRef = useRef(false);
   const confirmingRef = useRef(false);
   // Monotonic sequence: a slower, older response can never overwrite a newer selection or preference.
@@ -245,6 +248,7 @@ export function useCarbonClearRun(): UseCarbonClearRun {
       if (streamingRef.current) return;
       streamingRef.current = true;
       setIsStreaming(true);
+      setLastLiveThreadId(targetThread);
       setView((v) => ({ ...v, runError: null }));
       let sawRunError = false;
       const agent = new HttpAgent({ url: '/ag-ui/run', threadId: targetThread, headers: { Accept: 'text/event-stream' } });
@@ -471,12 +475,14 @@ export function useCarbonClearRun(): UseCarbonClearRun {
   );
 
   const startNewThread = useCallback(() => {
+    setLastLiveThreadId(null);
     setView({ state: null, pendingInterrupt: null, runError: null });
     setThreadId(newId('thread'));
   }, []);
 
   const switchThread = useCallback((target: string) => {
     if (!target || streamingRef.current) return;
+    setLastLiveThreadId(null);
     setView({ state: null, pendingInterrupt: null, runError: null });
     setThreadId(target);
   }, []);
@@ -523,6 +529,7 @@ export function useCarbonClearRun(): UseCarbonClearRun {
     triggerRegulatoryReplay,
     setDemoScenario,
     isConfirmingCandidate,
+    lastLiveThreadId,
     simulateQuoteExpiry,
     resetDemo,
     setScenario,
