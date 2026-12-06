@@ -114,8 +114,8 @@ export function App() {
         <>
           <div className="left-column">
             {workspace === 'recovery'
-              ? <><IncidentPanel state={state} pendingInterrupt={session.pendingInterrupt} disabled={busy} onTrigger={(notice) => void perform(() => session.triggerRecovery(notice, session.actorRole))} onClarify={(notice) => void perform(() => session.submitClarification(notice))} /><AgentTimelineFeed state={state} isStreaming={session.isStreaming} onOpenAudit={() => setAuditOpen(true)} /></>
-              : <>{state && <SourcingRequestSummary state={state} disabled={busy} onNewRequest={startNewProcurement} />}<AgentTimelineFeed state={state} isStreaming={session.isStreaming} onOpenAudit={() => setAuditOpen(true)} /></>}
+              ? <><IncidentPanel state={state} pendingInterrupt={session.pendingInterrupt} disabled={busy} onTrigger={(notice) => void perform(() => session.triggerRecovery(notice, session.actorRole))} onClarify={(notice) => void perform(() => session.submitClarification(notice))} /><AgentTimelineFeed state={state} isStreaming={session.isStreaming} liveThreadId={session.lastLiveThreadId} onOpenAudit={() => setAuditOpen(true)} /></>
+              : <>{state && <SourcingRequestSummary state={state} disabled={busy} onNewRequest={startNewProcurement} />}<AgentTimelineFeed state={state} isStreaming={session.isStreaming} liveThreadId={session.lastLiveThreadId} onOpenAudit={() => setAuditOpen(true)} /></>}
           </div>
           <div className="right-column">
             <RegulatoryAlertStrip alerts={state?.regulatoryAlerts ?? []} catalogMeta={state?.catalogMeta} threadId={session.threadId} onOpenOffer={(offerId) => setDrawerTarget({ kind: 'offer', offerId })} />
