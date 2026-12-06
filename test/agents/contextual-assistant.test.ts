@@ -520,6 +520,82 @@ describe('Read-Only Contextual AI Assistant Backend (Gemini 4 Neon Ultra)', () =
     expect(capturedSystemPrompt).toContain('Ask Continuum');
     expect(capturedUserPrompt).toContain('LLM=LIVE');
     expect(capturedUserPrompt).not.toContain('LLM=REPLAY');
+    expect(capturedUserPrompt).toContain('HUMAN_APPROVER_ROLE=');
+  });
+
+  it('keeps serialized packet compact (<4 KB) while distinguishing human-committed alternative & agent activity steps', () => {
+    const base = makeSampleUiState();
+    const committedState: CarbonClearUiState = {
+      ...base,
+      workflowState: 'COMMITTED_LOCAL',
+      timeline: [
+        { id: 't1', timestamp: ISSUED_AT.toISOString(), step: 'DISCOVERY', actor: 'policy-gateway', title: 'Indicative A2A quotes received', detail: '3 peers', status: 'done' },
+        { id: 't2', timestamp: ISSUED_AT.toISOString(), step: 'REVALIDATING', actor: 'workflow-orchestrator', title: 'All 10-term bindings revalidated', detail: 'Confirmed', status: 'done' },
+        { id: 't3', timestamp: ISSUED_AT.toISOString(), step: 'COMMITTED_LOCAL', actor: 'demo-achizitor', title: 'Plan approved by human', detail: 'Committed B1+D1', status: 'done' },
+      ],
+      decisionSet: {
+        decisionSetId: 'ds-1',
+        runId: 'run-1',
+        revision: 1,
+        mode: 'RECOVERY',
+        status: 'COMMITTED',
+        recommendedCandidateId: 'cand-B1+C2',
+        selectedCandidateId: 'cand-B1+D1',
+        committedCandidateId: 'cand-B1+D1',
+        complianceSnapshotHash: 'h'.repeat(64),
+        favoriteSupplierIds: ['D'],
+        trustedOnly: false,
+        candidates: [
+          {
+            candidateId: 'cand-B1+C2',
+            decisionSetId: 'ds-1',
+            revision: 1,
+            planKey: 'B1+C2',
+            categories: ['RECOMMENDED'],
+            plan: base.evaluatedPlans[0]!,
+            confirmationBindings: [],
+            offerTermsFingerprint: 'f'.repeat(64),
+            planHash: 'p'.repeat(64),
+            complianceSnapshotHash: 'h'.repeat(64),
+            complianceStatus: 'PASS',
+            requiredRole: 'Aprobator financiar',
+            expiresAt: EXPIRES_AT,
+            executable: true,
+            usesFavoriteSupplier: false,
+            trustedSuppliersMatched: [],
+            nonExecutableReason: null,
+          },
+          {
+            candidateId: 'cand-B1+D1',
+            decisionSetId: 'ds-1',
+            revision: 1,
+            planKey: 'B1+D1',
+            categories: ['TRUSTED_ALTERNATIVE'],
+            plan: base.evaluatedPlans[1]!,
+            confirmationBindings: [],
+            offerTermsFingerprint: 'f'.repeat(64),
+            planHash: 'q'.repeat(64),
+            complianceSnapshotHash: 'h'.repeat(64),
+            complianceStatus: 'PASS',
+            requiredRole: 'Aprobator financiar',
+            expiresAt: EXPIRES_AT,
+            executable: true,
+            usesFavoriteSupplier: true,
+            trustedSuppliersMatched: ['D'],
+            nonExecutableReason: null,
+          },
+        ],
+        updatedAt: ISSUED_AT.toISOString(),
+      },
+    };
+
+    const packet = buildAssistantContextPacket(committedState);
+    const serialized = serializeAssistantContextPacket(packet);
+
+    expect(serialized.length).toBeLessThan(4000);
+    expect(serialized).toContain('HUMAN_APPROVER_ROLE=');
+    expect(serialized).toContain('OPTIMIZER_RECOMMENDED_PLAN=B1+C2, HUMAN_COMMITTED_PLAN=B1+D1, DECISION_STATUS=COMMITTED');
+    expect(serialized).toContain('AGENT_ACTIVITY_STEPS: DISCOVERY: Indicative A2A quotes received -> REVALIDATING: All 10-term bindings revalidated -> COMMITTED_LOCAL: Plan approved by human');
   });
 });
 

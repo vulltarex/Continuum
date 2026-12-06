@@ -109,6 +109,9 @@ export interface AssistantContextPacket {
   focusedOfferId: string | null;
   focusedPlanKey: string | null;
   recentAuditSummaries: string[];
+  agentTimeline: string[];
+  decisionSetStatus: string | null;
+  committedPlanKey: string | null;
   complianceCatalog?: {
     catalogVersion: string;
     verificationStatus: string;
@@ -146,10 +149,11 @@ export interface AssistantContextPacket {
 
 export const CONTEXTUAL_ASSISTANT_SYSTEM_PROMPT =
   'You are "Ask Continuum", a strictly READ-ONLY contextual procurement Q&A assistant. ' +
-  'Answer concisely in clear, natural business English using ONLY the authorized application state provided in the context packet. ' +
-  'Write short paragraphs or clean bullet points for a procurement manager; do NOT parrot raw internal schema keys or debug flags ' +
-  '(such as "releaseVerified=true", "LLM=REPLAY", "trustedOnly=false", "UNVERIFIED_DEV_STUB", or "LOCAL_CATALOG_STUB") — translate them into plain language. ' +
-  'Cite exact order codes (e.g. PO-1042), offer IDs, and plan keys (e.g. B1+C2) from the packet when relevant. ' +
+  'Answer concisely (3-5 short bullets or 1 brief paragraph) in clear, natural business English using ONLY the authorized application state provided in the context packet. ' +
+  'Clearly distinguish the autonomous agent (which discovers quotes, checks compliance, negotiates non-binding terms, and prepares alternatives) from the human approver role (Achizitor or Aprobator financiar, who selects and approves orders). ' +
+  'If HUMAN_COMMITTED_PLAN differs from OPTIMIZER_RECOMMENDED_PLAN, explain clearly that the optimizer recommended one plan while the human selected and committed the other. ' +
+  'Do NOT parrot raw internal schema keys or debug flags (such as "releaseVerified=true", "LLM=REPLAY", "trustedOnly=false", "UNVERIFIED_DEV_STUB", or "LOCAL_CATALOG_STUB") — translate them into plain language. ' +
+  'Cite exact order codes (e.g. PO-1042), offer IDs, and plan keys (e.g. B1+C2) when relevant. ' +
   'NEVER fabricate missing data: if asked about private supplier price floors, unquoted separate freight/transport splits ' +
   '(when independentTransportCentsPerT is null), or external facts not in state, explicitly state that the information is unavailable. ' +
   'NEVER claim to execute approvals, edit budgets, cancel orders, or send A2A messages — you are strictly read-only. ' +
@@ -289,13 +293,21 @@ export function buildAssistantContextPacket(
       independentTransportCentsPerT: o.originMetadata?.independentTransportCentsPerT ?? null,
       expiresAt: o.expiresAt,
       negotiationEventsCount: o.negotiationHistory?.length ?? 0,
-      wrappedTermsText: wrapUntrustedSupplierText(o.supplierId, o.commercialTermsText.slice(0, 220)),
+      wrappedTermsText: wrapUntrustedSupplierText(o.supplierId, o.commercialTermsText.slice(0, 150)),
     })),
     focusedOfferId: normalizedFocusedOfferId,
     focusedPlanKey: normalizedFocusedPlanKey,
     recentAuditSummaries: state.a2aTranscript
-      .slice(-6)
+      .slice(-5)
       .map((entry) => `[${entry.direction} Peer ${entry.peerId}] ${entry.summary}`),
+    agentTimeline: state.timeline
+      .slice(-8)
+      .map((entry) => `${entry.step}: ${entry.title}`),
+    decisionSetStatus: state.decisionSet?.status ?? null,
+    committedPlanKey:
+      state.decisionSet?.committedCandidateId
+        ? (state.decisionSet.candidates.find((c) => c.candidateId === state.decisionSet?.committedCandidateId)?.planKey ?? null)
+        : null,
     complianceCatalog: state.catalogMeta
       ? {
           catalogVersion: state.catalogMeta.catalogVersion,
@@ -343,7 +355,7 @@ export function buildAssistantContextPacket(
  */
 export function serializeAssistantContextPacket(packet: AssistantContextPacket): string {
   const lines: string[] = [
-    `MODE=${packet.workflowMode} STATE=${packet.workflowState} ROLE=${packet.activeRole} LLM=${packet.llmMode}`,
+    `MODE=${packet.workflowMode} STATE=${packet.workflowState} HUMAN_APPROVER_ROLE=${packet.activeRole} LLM=${packet.llmMode}`,
     `REQUEST ${packet.request.id}: ${packet.request.requiredQtyT}t CN ${packet.request.cnCode} (${packet.request.materialSpec}), budget=${formatEur(packet.request.budgetCents)}, deadline=Day ${packet.request.deliveryDeadlineDay}, downtime=${formatEur(packet.request.downtimeCostCentsPerDay)}/day, achizitorLimit=${formatEur(packet.request.achizitorApprovalLimitCents)}`,
   ];
 
@@ -365,7 +377,7 @@ export function serializeAssistantContextPacket(packet: AssistantContextPacket):
   }
   if (packet.winningPlanKey) {
     lines.push(
-      `WINNING_PLAN=${packet.winningPlanKey}, negotiatedSavings=${formatEur(packet.negotiatedSavingsCents)}, netBenefitVsA=${packet.netEconomicBenefitVsACents !== null ? formatEur(packet.netEconomicBenefitVsACents) : 'n/a'}, expiresAt=${packet.expiresAt ?? 'n/a'}`,
+      `OPTIMIZER_RECOMMENDED_PLAN=${packet.winningPlanKey}${packet.committedPlanKey ? `, HUMAN_COMMITTED_PLAN=${packet.committedPlanKey}` : ''}${packet.decisionSetStatus ? `, DECISION_STATUS=${packet.decisionSetStatus}` : ''}, negotiatedSavings=${formatEur(packet.negotiatedSavingsCents)}, netBenefitVsA=${packet.netEconomicBenefitVsACents !== null ? formatEur(packet.netEconomicBenefitVsACents) : 'n/a'}, expiresAt=${packet.expiresAt ?? 'n/a'}`,
     );
   }
   if (packet.pendingInterrupt) {
@@ -400,6 +412,9 @@ export function serializeAssistantContextPacket(packet: AssistantContextPacket):
         `- ${o.offerId}${o.offerId === packet.focusedOfferId ? ' [FOCUSED]' : ''} (${o.supplierName}, route ${o.routeId}, rev ${o.revision}, ${o.status}): ${formatEur(o.deliveredPriceCentsPerT)}/t + CBAM ${formatEur(o.estimatedCbamCentsPerT)}/t (${o.cbamEvidenceStatus}), ETA D${o.etaDay}, qty=${o.confirmedQtyT ?? `${o.minT}-${o.maxT}`}t, ${transportInfo}\n  ${o.wrappedTermsText}`,
       );
     }
+  }
+  if (packet.agentTimeline.length > 0) {
+    lines.push(`AGENT_ACTIVITY_STEPS: ${packet.agentTimeline.join(' -> ')}`);
   }
   if (packet.recentAuditSummaries.length > 0) {
     lines.push(`RECENT_A2A_AUDIT: ${packet.recentAuditSummaries.join(' | ')}`);
@@ -887,7 +902,7 @@ export function createContextualAssistant(llm: LlmClient): ContextualAssistantPo
           systemPrompt: CONTEXTUAL_ASSISTANT_SYSTEM_PROMPT,
           userPrompt,
           temperature: 0.1,
-          maxOutputTokens: 500,
+          maxOutputTokens: 380,
           timeoutMs: 12_000,
         });
 
