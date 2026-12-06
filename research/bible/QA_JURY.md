@@ -1,4 +1,4 @@
-# CarbonClear: Q&A pentru juriul dur
+# Continuum (fost CarbonClear): Q&A pentru juriul dur
 
 **Rol asumat:** jurat cu 15 ani în business (achiziții industriale, startup-uri B2B) și development (sisteme distribuite, AI în producție). Vine cu intenția să demonteze proiectul.
 **Cum îl folosești:** fiecare întrebare are un **răspuns scurt** (≤ 20 de secunde, de spus pe scenă) și, unde e nevoie, **„dacă insistă”**, pentru a doua întrebare de follow-up. Termenii sunt explicați în [CARBONCLEAR_BIBLE.md](CARBONCLEAR_BIBLE.md).
@@ -55,7 +55,7 @@
 
 ## C. Concurența
 
-**C1. „Prewave face exact asta. Și are bani. De ce ar exista CarbonClear?”**
+**C1. „Prewave face exact asta. Și are bani. De ce ar exista Continuum?”**
 **Răspuns:** Prewave e foarte puternic pe **detectarea riscului** și, în 2026, promovează orchestrare multi-agent și planuri de mitigare. Nu spunem că fac „doar alerte”. Diferența noastră e **execuția comercială end-to-end într-o singură rulare**: negociere cross-company prin A2A, optimizare comună furnizor–rută–stoc–CBAM, conformitate juridică cu articolul afișat și aprobare HITL care scrie comenzi tranzacțional. Am putea fi chiar complementari: alerta lor e input-ul nostru.
 **Dacă insistă:** „Dacă Prewave adaugă mâine tot ce facem, e un risc real, pe care l-am pus în lista de motive pentru care am putea eșua. Avantajul nostru e focusul pe un segment (cumpărători industriali europeni de materiale CBAM) și pe decizia finală, nu pe monitorizare.”
 
@@ -81,27 +81,26 @@
 **Răspuns:** Exact: importatorul de înregistrare, cel care l-a pus în liberă circulație. **Pentru noi**, care îl cumpărăm din UE, nu există obligație CBAM suplimentară, de aceea B = €0. Nu înseamnă că oțelul lui B e „fără emisii”: costul e deja inclus în prețul lui de €860/t. Asta scrie explicit și în fixture.
 
 **D4. „Clientul vostru e declarant CBAM autorizat? Dacă nu, nu poate importa nimic de la C sau D.”**
-**Răspuns:** Foarte bună întrebare. Peste 50 t/an, importul se face doar prin declarant autorizat (Art. 4 și 5 din 2023/956) sau printr-un reprezentant vamal indirect care are statutul. O comandă de 300 t depășește mereu pragul. În catalogul verificat avem o regulă exact pentru asta: e o obligație **a cumpărătorului**, nu a furnizorului. Dacă statusul lipsește, rezultatul e `REVIEW_REQUIRED`.
+**Răspuns:** Foarte bună întrebare. Peste 50 t/an, importul se face doar prin declarant autorizat (Art. 4 și 5 din 2023/956) sau printr-un reprezentant vamal indirect care are statutul. O comandă de 300 t depășește mereu pragul. În cercetarea juridică (`research/compliance/rules_catalog.verified.json`) am documentat regula explicit ca obligație a cumpărătorului (`REVIEW_REQUIRED` dacă lipsește), iar în motorul activ din demo (`fixtures/compliance/rules_catalog.json`) regula CBAM este momentan un stub determinist (`UNVERIFIED_DEV_STUB`) pregătit pentru integrarea catalogului verificat.
 
 **D5. „Ați spus ‚conform cu CBAM’. Sunteți avocați? Cine răspunde dacă greșiți?”**
-**Răspuns:** Nu certificăm conformitate juridică și n-o spunem. Facem **verificări deterministe pe baza unor acte pe care le-am citit în Jurnalul Oficial**, cu articolul, data și linkul afișate la fiecare verificare. Responsabilitatea juridică rămâne la declarant, iar omul aprobă. Fiecare regulă are status `VERIFIED_PRIMARY_SOURCE` sau `UNVERIFIED_DEV_STUB`, iar cele neverificate sunt marcate pe ecran.
+**Răspuns:** Nu certificăm conformitate juridică și o spunem explicit pe ecran. Facem **verificări deterministe în cod** pe un catalog versionat de reguli. Onest, catalogul activ încărcat azi la runtime (`fixtures/compliance/rules_catalog.json`) este încă marcat **`UNVERIFIED_DEV_STUB`** (6 reguli stub, 0 verificate); regulile verificate din surse primare (`research/compliance/rules_catalog.verified.json`) sunt documentate separat și urmează să fie integrate în schema motorului. Responsabilitatea juridică rămâne la declarant, iar omul aprobă.
 
 **D6. „Ce e melt-and-pour și de ce vă pasă?”**
 **Răspuns:** Țara unde oțelul a fost topit și turnat prima dată. Din 1 octombrie 2026, Regulamentul 2026/1384 (Art. 4) obligă importatorul să o declare cu dovezi, iar 2026/1963 spune că dovada e un **Mill Test Certificate cu țara și heat number**. Fără dovadă, **vama respinge importul**. De aceea agentul de conformitate cere singur MTC-ul prin A2A când lipsește.
 **Capcană:** nu spune că melt-and-pour într-o anumită țară înseamnă interdicție. Deocamdată e o regulă de transparență: Comisia evaluează abia până în 2028 dacă va conta pentru cote.
 
 **D7. „Blocați oțelul rusesc. Dar dacă e laminat în Turcia dintr-o bramă rusească, e legal sau nu?”**
-**Răspuns:** Exact capcana pe care am găsit-o la verificare. Art. 3g(1)(d) din 833/2014 interzice oțelul prelucrat în țări terțe din input rusesc **din 30 septembrie 2023**, dar pentru **bramă (CN 7207 12 10) interdicția începe abia la 1 octombrie 2028**. Deci HRC-ul laminat azi din bramă rusească **nu** e automat interzis: la noi dă `REVIEW_REQUIRED`, nu BLOCKED. Scenariul blocat din demo folosește un input de **HRC rusesc reprocesat**, care e interzis deja. Iar importatorul trebuie să dovedească oricum originea input-urilor, mai puțin la importurile din Elveția, Norvegia, UK și Liechtenstein.
-*(Răspunsul ăsta arată că am citit legea, nu doar am pus „Russia = banned”.)*
+**Răspuns:** Exact capcana pe care am descoperit-o la cercetarea juridică: Art. 3g(1)(d) din 833/2014 interzice oțelul prelucrat în țări terțe din input rusesc **din 30 septembrie 2023**, dar pentru **bramă (`CN 7207 12 10`) interdicția începe abia la 1 octombrie 2028**. În catalogul activ de demo (`UNVERIFIED_DEV_STUB`), scenariul blocat (`demo_restricted_origin`) blochează `RU` pe `meltAndPourCountry` și `steelInputOriginCountry`, iar nuanța de tranziție pentru bramă este documentată în `research/compliance/` pentru integrarea catalogului verificat în motor.
 
 **D8. „Și cotele din 2026/1384? Dacă se epuizează cota, plătiți 50% în plus și tot planul vostru e greșit.”**
-**Răspuns:** Corect, CN 7208 38 00 e în categoria 1A (5.198.754 t/an), iar peste cotă se plătesc 50% ad valorem. Cumpărătorul nu știe la momentul ofertei dacă mai e cotă disponibilă, așa că marcăm ofertele non-UE cu `REVIEW_REQUIRED` pentru expunere la cotă. **N-am inclus taxa de 50% în costul din demo** ca să nu complicăm scenariul. Pasul următor e un parametru „probabilitate de epuizare a cotei” în optimizator.
+**Răspuns:** Corect, CN 7208 38 00 e în categoria 1A (5.198.754 t/an), iar peste cotă se plătesc 50% ad valorem. **N-am inclus taxa de 50% sau alocarea live de cote în costul din demo** (lucru menționat explicit în catalogul activ), ca să păstrăm scenariul de bază curat. Pasul următor este integrarea regulilor verificate și a unui parametru de expunere la cotă în optimizator.
 
 **D9. „World Bank, ONU, liste de sancțiuni: de ce nu verificați toate listele?”**
-**Răspuns:** Pentru că o listă de debarment a Băncii Mondiale **nu e o interdicție de drept UE** pentru firme private. Am ales să aplicăm doar ce are efect juridic pe importul de bunuri în UE (Art. 3g, CBAM, Steel Regulation), cu sursa citată. Sancțiunile pe persoane (Reg. 269/2014) sunt un pas următor evident. Preferăm puține reguli corecte decât multe reguli greșite.
+**Răspuns:** Pentru că o listă de debarment a Băncii Mondiale **nu e o interdicție de drept UE** pentru firme private (lucru notat explicit și în catalogul nostru). Ne concentrăm pe regulile aplicabile importului de oțel `CN 72083800` în UE (Art. 3g, CBAM, proveniență/melt-and-pour). Sancțiunile pe persoane (Reg. 269/2014) sunt un pas următor evident.
 
 **D10. „Regulile se schimbă lunar. Cum țineți catalogul la zi?”**
-**Răspuns:** Catalogul e versionat, iar fiecare regulă are sursă, dată de aplicare și dată de verificare. Avem un replay regulatoriu care arată ce se întâmplă când se schimbă o regulă în mijlocul unei aprobări: revizia crește, aprobarea veche devine invalidă, se cer doar dovezile noi. Ca P1, avem un „Check for updates” pe fluxul RSS EUR-Lex care **semnalează** noutăți, dar **nu transformă automat** text juridic în reguli executabile. Un om revizuiește.
+**Răspuns:** Catalogul e versionat, cu sursă și dată. Avem două mecanisme distincte deja implementate: (1) **Check EUR-Lex RSS** (`POST /api/compliance/check-eurlex-updates`), care face fetch live manual pe fluxul OJ-L și semnalează noutăți în mod strict **read-only (`autoRulesCreated: 0`)**, cu fallback la catalogul local — nu transformă niciodată automat text juridic în reguli executabile; și (2) **Replay Regulatory Update (Simulated)** (`simulated: true`), care arată în demo cum o schimbare mid-flight invalidează revizia anterioară și cere dovezi noi doar pentru ofertele afectate.
 
 ## E. Realismul în achiziții (aici te prinde omul din industrie)
 
@@ -122,7 +121,7 @@
 *(Dacă juratul pare să știe mai bine regula: „Ne puteți spune la ce act vă referiți? Vrem să o modelăm corect.” E OK să întrebi.)*
 
 **E6. „De ce maximum 2 furnizori? În criză iei de unde găsești.”**
-**Răspuns:** E o constrângere a scenariului, configurabilă. În practică, fiecare furnizor nou înseamnă documente, transport, recepție și control de calitate separate. Pentru o comandă de 500 t, 2 surse e un compromis realist între risc și complexitate operațională. Optimizatorul enumeră combinațiile, deci limita se poate ridica.
+**Răspuns:** În implementarea curentă, optimizatorul impune explicit `MAX_SUPPLIERS_PER_PLAN = 2` (doar planuri cu 1 sau 2 furnizori, chiar dacă un formular `SOURCING` cere mai mult), pentru a menține enumerarea exhaustivă rapidă și operațional realistă pe 500 t (documente, recepție și control de calitate per furnizor). Pentru paneluri mari și 3+ surse, optimizatorul se înlocuiește modular cu un solver MILP.
 
 **E7. „Contractul cu furnizorul ucrainean? Dacă el revine peste 3 zile, ai cumpărat dublu.”**
 **Răspuns:** De aceea agentul **cere dovada de eliberare** a celor 500 t înainte de orice și **nu anulează niciodată singur PO-ul inițial**. Fără dovadă, se oprește în `NEEDS_CLARIFICATION`. Avem un preset de „notificare ambiguă” care arată că, la un zvon, nu se trimite niciun RFQ. Pot să-l rulez acum.
@@ -160,10 +159,10 @@
 **Răspuns:** Mesajele furnizorilor sunt tratate ca **date neîncrezătoare**, izolate între delimitatori, nu ca instrucțiuni. Chiar dacă agentul ar fi păcălit, nu are o unealtă de „acceptă oferta”. Acceptarea se face prin optimizator, buget și aprobare umană. Cel mai rău caz: o contraofertă proastă, neangajantă, pe care oricum n-o aprobă nimeni.
 
 **G4. „Câte apeluri LLM face un run? Cât costă? Ce faceți dacă API-ul pică în timpul demo-ului?”**
-**Răspuns:** Ținta e **2–4 apeluri critice per run**, cu un model rapid (Gemini Flash Lite), deci costul e de cenți. Pentru avarie avem **REPLAY MODE**, cu răspunsuri înregistrate, **etichetat clar în UI**: nu pretindem că e live când nu e.
+**Răspuns:** Agenții sunt mărginiți prin cod: `RecoveryAgent` face 1 apel, `ComplianceAgent` max 2 apeluri (doar când lipsesc dovezi), `NegotiationAgent` max 3 apeluri (doar dacă e nevoie de negociere), pe `gemini-3.5-flash-lite` (timeout `15 s`), deci costul e de cenți. Dacă lipsește `GEMINI_API_KEY` sau rulăm în `LLM_MODE=replay`, folosim **REPLAY MODE** determinist (etichetat explicit în UI, peste orchestratorul și peer-ii reali), iar `WORKFLOW_MODE=mock` oferă porturi izolate pentru testare UI.
 
-**G5. „De ce aveți nevoie de 2–3 agenți? Unul singur n-ar face tot?”**
-**Răspuns:** Separare de privilegii. Recovery Agent poate doar diagnostica și cere clarificări. Negotiation Agent poate doar trimite contraoferte prin gateway și **nu vede bugetul brut**. Compliance Agent poate doar cere dovezi și **nu decide eligibilitatea**. Dacă unul e compromis sau greșește, pagubele sunt limitate. E principiul „least privilege” aplicat agenților.
+**G5. „De ce aveți nevoie de 3–4 agenți? Unul singur n-ar face tot?”**
+**Răspuns:** Separare de privilegii (*least privilege*). `RecoveryAgent` are doar 2 tool-uri (diagnostic/clarificare) și 0 acces A2A. `ComplianceAgent` are doar 2 tool-uri (cerere dovezi A2A) și 0 autoritate de verdict (`PASS`/`BLOCKED`). `NegotiationAgent` are 3 tool-uri prin `PolicyGateway` și **nu vede bugetul brut**. `ContextualAssistant` („Ask Continuum”) are **0 tool-uri** și este forțat `readOnly: true`. Agenții interni sunt coordonați de orchestratorul central, nu prin A2A.
 
 **G6. „Agentul vostru negociază singur cu alte firme. Nu e periculos?”**
 **Răspuns:** Doar **neangajant**: RFQ-uri, contraoferte, confirmări de termeni, toate cu TTL de 15 minute. Nimic din ce face agentul nu obligă juridic firma. Ce e angajant (PO-uri, bani, anularea comenzii vechi) cere **om + rol verificat pe server**. Aprobarea e pe măsura riscului.
@@ -174,13 +173,13 @@
 **Răspuns:** Pentru că furnizorii sunt **organizații diferite**, cu agenții lor. A2A dă un standard comun: descoperire prin Agent Card, mesaje și sarcini structurate, fără să-ți expui baza de date sau logica internă. Cu REST ar trebui ca fiecare furnizor să implementeze API-ul nostru. Cu A2A, oricare furnizor cu agent compatibil se poate conecta. Iar la noi cei 3 furnizori chiar sunt procese separate, cu date separate.
 
 **H2. „Cei 3 ‚furnizori’ rulează pe laptopul vostru. E A2A real sau teatru?”**
-**Răspuns:** Sunt **3 procese independente**, pe porturi diferite, fiecare cu propriul Agent Card și endpoint JSON-RPC, construite cu SDK-ul oficial `@a2a-js/sdk`. Fiecare citește doar fișierul lui. Faptul că rulează local nu schimbă protocolul: dacă schimbi URL-ul, unul dintre ei poate fi la altă firmă. Putem arăta Agent Card-urile și mesajele exacte din sertarul de audit.
+**Răspuns:** Sunt **3 procese independente** (`:4101–:4103`), 100% deterministe (fără LLM, izolate de cheile API și DB de către `dev-runner.mjs`), fiecare cu propriul `AgentCard` și endpoint `POST /a2a/jsonrpc` construite cu `@a2a-js/sdk@1.3.0`. Fiecare citește doar fișierul lui JSON. `PolicyGateway` impune timeout de `8 s` (0 retry-uri automate) și `Promise.allSettled` în Discovery. Dacă schimbi URL-ul, un peer poate rula la altă organizație.
 
 **H3. „AG-UI: ce vă dă în plus față de un WebSocket făcut de mână?”**
-**Răspuns:** Un set standard de evenimente pentru agenți: pași, apeluri de unelte, snapshot de stare, plus **interrupt/resume** pentru aprobarea umană. Concret: dacă dai refresh în timpul aprobării, interfața revine **exact** la aceeași stare și revizie, iar aprobarea se reia corect. Demonstrăm cu F5 pe scenă.
+**Răspuns:** Un set standard de evenimente pentru agenți (`RUN_STARTED`, `STEP_*`, `TOOL_CALL_*`, `CUSTOM`, `STATE_SNAPSHOT`), plus **interrupt/resume** nativ (`POST /ag-ui/run` SSE) pentru clarificare și aprobarea HITL. La `F5`, interfața revine exact la aceeași stare și revizie prin `GET /api/state`. Acțiunile non-streaming (preferințe, selecție candidat, catalog, Ask Continuum, EUR-Lex RSS) folosesc 14 rute REST JSON curate.
 
 **H4. „Ați menționat MCP. E integrat?”**
-**Răspuns:** Avem un server MCP de rute și risc construit separat (cu hartă interactivă `ui://`), dar **nu e integrat în fluxul principal**, așa că nu îl revendicăm. Cerința e de 2 protocoale integrate funcțional, iar noi avem A2A și AG-UI.
+**Răspuns:** Avem un server MCP + MCP Apps standalone read-only (`apps/mcp-routes`, `:4200`, `evaluate_routes` + `ui://carbonclear/route-map`) verificat prin teste E2E dedicate, dar **nu e conectat în `apps/api`, `apps/web` sau `tools/dev-runner.mjs`**, deci nu îl revendicăm ca al treilea protocol integrat. Cerința cere 2 protocoale integrate funcțional, iar noi avem A2A v1.0 și AG-UI 1.0.
 
 ## I. Securitate, date și integritate
 
@@ -202,13 +201,13 @@
 ## J. Tehnic și execuție
 
 **J1. „SQLite în producție? Serios?”**
-**Răspuns:** Pentru demo e ideal: built-in în Node 24, zero instalare, tranzacții reale cu `BEGIN IMMEDIATE`. Logica stă într-un repository separat, deci trecerea la Postgres pentru multi-tenant e o schimbare de adaptor, nu de arhitectură.
+**Răspuns:** Pentru demo e ideal: built-in în Node 24 (`node:sqlite`), zero instalare, 6 tabele + 2 trigger-e anti-supra-alocare, tranzacții reale `BEGIN IMMEDIATE`. Logica stă într-un repository separat (`PersistencePort`), deci migrarea la PostgreSQL multi-tenant e o schimbare de adaptor. Onest, azi `confirm-candidate` și `regulatory-replay` mai depind de o hartă `threads` în memorie la restartul API (spre deosebire de `GET /api/state` și HITL approve/reject, care citesc complet din SQLite).
 
 **J2. „Cât e testat?”**
-**Răspuns:** Peste 280 de teste automate (Vitest): optimizator, gateway anti-leak, RBAC, idempotență, expirare, plus teste E2E peste HTTP și SSE cu refresh real și retry. Aritmetica e verificată și de un **validator Python independent**, deci două implementări diferite trebuie să dea aceleași cifre.
+**Răspuns:** Avem **28 de suite automate Vitest** (`npm test`) care acoperă optimizatorul, conformitatea, EUR-Lex RSS, `PolicyGateway` anti-leak, protocoalele A2A/AG-UI, RBAC, idempotența, expirarea, serverul MCP standalone și fluxuri E2E cu refresh real — plus un **validator Python independent** (`tools/validate_fixture.py`) și validatorul de catalog (`tools/validate_compliance_catalog.mjs`).
 
 **J3. „Ce e real și ce e mock în ce văd?”**
-**Răspuns:** **Real:** LLM-ul (interpretare și negociere), A2A între procese separate, optimizatorul, AG-UI, SQLite, RBAC, idempotența. **Simulat și etichetat:** prețurile, stocurile și politicile furnizorilor, ratele CBAM, costul opririi, incidentul. Nu există ERP real sau plăți.
+**Răspuns:** **Real:** LLM-ul (`LIVE` Gemini sau `REPLAY` explicit), A2A v1.0 între `PolicyGateway` și 3 procese deterministe, optimizatorul (1–2 furnizori), motorul determinist de conformitate, fetch-ul manual read-only EUR-Lex RSS (`autoRulesCreated: 0`), AG-UI 1.0 SSE, SQLite cu tranzacție HITL, RBAC server-side, idempotența. **Simulat / limitat (etichetat):** prețurile, stocurile și politicile peer-ilor, ratele CBAM (`€0`/`€25`/`€65`), costul opririi (`€80k/zi`), catalogul activ (`UNVERIFIED_DEV_STUB`), rolurile RBAC fără autentificare, replay-ul regulatoriu (`simulated: true`) și PO-urile strict locale (`CREATED_LOCAL`, fără ERP/plăți).
 
 **J4. „Cum integrați cu ERP-ul clientului? Acolo mor startup-urile astea.”**
 **Răspuns:** Corect, e riscul nostru numărul 1 și l-am scris ca atare. Pentru pilot ne trebuie doar 4 lucruri din ERP: PO-ul afectat, stocul, consumul și lista de furnizori calificați. Se pot exporta și manual (CSV) la început. Integrarea profundă (SAP/Oracle) vine după ce valoarea e dovedită.
@@ -244,7 +243,9 @@
 | „Agentul anulează comanda veche?” | Niciodată: doar omul, cu dovadă de eliberare. |
 | „Agentul vede bugetul?” | Negotiation Agent nu vede bugetul brut. Plafonul intern nu iese niciodată. |
 | „Cifrele sunt reale?” | Datele sunt sintetice și etichetate, aritmetica e verificată independent. |
-| „Folosiți MCP?” | Construit separat, neintegrat, deci nu îl revendicăm. |
+| „Folosiți MCP?” | Construit standalone (`apps/mcp-routes :4200`), neconectat în `api`/`web`, deci nu îl revendicăm. |
+| „Catalogul de conformitate e verificat?” | Catalogul activ (`fixtures/compliance/rules_catalog.json`) e încă `UNVERIFIED_DEV_STUB`; cercetarea verificată din `research/compliance/` urmează să fie integrată în motor. |
+| „EUR-Lex RSS schimbă regulile automat?” | Nu: e fetch manual strict read-only (`autoRulesCreated: 0`), cu fallback la catalogul local. |
 | „Cine e clientul vostru?” | Ipoteza: Tier-1/Tier-2 auto și metalurgie din UE. Încă fără client plătitor. |
 | „Ce se întâmplă la buget €370k?” | Fallback B+C1, €369.500, 2 zile de oprire, tot cu €135.500 mai bun decât A. |
 | „Și la B = 150 t?” | Nu mai există plan de continuitate cu 2 furnizori. Apare fallback-ul C1+D1. |
