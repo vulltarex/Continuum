@@ -1,4 +1,4 @@
-# CarbonClear — Autonomous Supply Chain Recovery & Carbon-Aware Procurement
+# Continuum — Autonomous Supply Chain Recovery & Carbon-Aware Procurement
 
 > **Keep factories running — within budget, including the cost of carbon.**
 
@@ -25,7 +25,7 @@ O fabrică europeană care importă oțel laminat la cald (`CN 72083800`) este l
 ### Cum se rezolvă convențional
 Managerul de achiziții primește alerta pe e-mail/telefon, verifică stocul în ERP/Excel, sună manual furnizorii de rezervă, estimează separat transportul și taxa CBAM și negociază prin zeci de mesaje sub presiunea opririi liniei. Procesul durează zile, ducând la opriri de producție sau decizii suboptimale.
 
-### Cum se rezolvă cu CarbonClear (Agent-Native)
+### Cum se rezolvă cu Continuum (Agent-Native)
 La primirea unei notificări text pe comanda activă (`PO #1042`, `500 t`), sistemul evaluează impactul asupra stocului, declanșează în paralel cereri de ofertă neangajante prin **A2A v1.0** către 3 furnizori independenți (`Peer B`, `Peer C`, `Peer D`), rulează **screening determinist de conformitate CN 72083800** (cu solicitare autonomă de dovezi lipsă prin `ComplianceAgent` peste A2A — păstrând eligibilitatea legală 100% deterministă în cod), optimizează combinațiile **furnizor–rută–cantitate–CBAM–stoc**, negociază autonom contraoferte sub un **Policy Gateway** anti-leak, pre-confirmă până la 3 alternative executabile (`Recommended`, `Trusted Alternative`, `Lowest Purchase Cost`) și transmite prin **AG-UI 1.0** setul de decizie spre selecție și aprobare umană (HITL), declanșând tranzacțional crearea PO-urilor locale ale candidatului selectat în SQLite.
 
 ---
