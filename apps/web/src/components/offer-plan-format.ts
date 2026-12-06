@@ -356,3 +356,140 @@ export function planRejectionReason(params: {
 
   return 'Not part of the confirmed decision set — inspect only';
 }
+
+export interface PlanRejectionDetails {
+  headline: string;
+  details: string[];
+}
+
+/**
+ * Detailed multi-factor explanation for the About drawer when a plan is rejected or cannot be
+ * approved. Strictly derived from backend state; returns `null` for approvable or committed plans.
+ */
+export function planRejectionDetails(params: {
+  state: Pick<
+    CarbonClearUiState,
+    'workflowState' | 'noFeasibleReason' | 'complianceByOfferId' | 'request' | 'winningPlan' | 'decisionSet'
+  > | null;
+  plan: EvaluatedPlan | null | undefined;
+  candidate: DecisionCandidateDto | null | undefined;
+  nowMs: number;
+}): PlanRejectionDetails | null {
+  const { state, plan, candidate, nowMs } = params;
+  if (!plan || state?.workflowState === 'COMMITTED_LOCAL') return null;
+
+  const decisionSet = state?.decisionSet ?? null;
+  const expiryIso = candidate?.expiresAt ?? plan.lines.map((l) => l.expiresAt).find((v): v is string => Boolean(v));
+  const expired = expiryIso ? isExpired(expiryIso, nowMs) : false;
+  const approvable = decisionSet
+    ? canApproveCandidate(candidate, decisionSet, nowMs)
+    : !plan.isBenchmark && plan.withinBudget && plan.confirmed && !expired;
+
+  if (state?.workflowState !== 'REJECTED' && state?.workflowState !== 'NO_FEASIBLE_PLAN' && approvable) {
+    return null;
+  }
+
+  const details: string[] = [];
+  let headline = 'Why this plan cannot be approved';
+
+  if (state?.workflowState === 'REJECTED') {
+    headline = 'Plan rejected by approver';
+    details.push('The human approver rejected this run. No local purchase orders were created.');
+  }
+
+  if (plan.isBenchmark) {
+    headline = 'Benchmark baseline (non-executable)';
+    details.push(
+      'Benchmark A represents the manual baseline route used only to calculate net economic benefit; it cannot be approved or converted into local purchase orders.',
+    );
+    return { headline, details };
+  }
+
+  const complianceEntries = plan.lines
+    .map((line) => state?.complianceByOfferId?.[line.offerId])
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+  const blockedOffer = complianceEntries.find((entry) => entry.overallStatus === 'BLOCKED');
+  const effectiveCompliance = candidate?.complianceStatus ?? plan.complianceStatus ?? blockedOffer?.overallStatus;
+
+  if (effectiveCompliance === 'BLOCKED' || blockedOffer) {
+    headline = 'Blocked by trade compliance';
+    if (blockedOffer) {
+      const blockedCheck = blockedOffer.checks.find((c) => c.status === 'BLOCKED');
+      const ref = blockedCheck ? `${blockedCheck.legalReference}${blockedCheck.articleRef ? ` (${blockedCheck.articleRef})` : ''}` : null;
+      details.push(
+        `Peer ${blockedOffer.supplierId} (${blockedOffer.lotId}) failed mandatory compliance screening${ref ? ` under ${ref}` : ''}: ${blockedCheck?.reason ?? blockedOffer.summary}.`,
+      );
+    } else {
+      details.push('At least one supplier allocation in this plan is blocked by a mandatory trade or origin restriction.');
+    }
+  } else if (effectiveCompliance && effectiveCompliance !== 'PASS') {
+    headline = 'Compliance review required';
+    if (effectiveCompliance === 'STALE') {
+      details.push('Compliance evaluation became stale after a regulatory update and must be re-validated before approval.');
+    } else {
+      const nonPass = complianceEntries.find((entry) => entry.overallStatus !== 'PASS');
+      if (nonPass && nonPass.missingEvidence.length > 0) {
+        details.push(
+          `Peer ${nonPass.supplierId} is missing verified compliance documentation (${nonPass.missingEvidence.join(', ')}): ${nonPass.summary}.`,
+        );
+      } else {
+        details.push(`Plan compliance status is ${COMPLIANCE_STATUS_LABELS[effectiveCompliance].label.toLowerCase()}; only PASS plans may be approved.`);
+      }
+    }
+  }
+
+  if (!plan.withinBudget) {
+    if (headline === 'Why this plan cannot be approved') headline = 'Excluded — exceeds commercial budget';
+    const budgetCents = state?.request?.budgetCents;
+    const delta = budgetCents !== undefined ? plan.landedCostCents - budgetCents : null;
+    if (plan.reasonCodes?.includes('OVER_BUDGET_AFTER_CBAM') && budgetCents !== undefined) {
+      details.push(
+        `Fits before CBAM (${formatEur(plan.exCbamCents)} ex-CBAM vs ${formatEur(budgetCents)} budget), but adding ${formatEur(plan.cbamCents)} estimated CBAM brings landed cost to ${formatEur(plan.landedCostCents)} (${delta && delta > 0 ? `+${formatEur(delta)}` : 'over cap'}).`,
+      );
+    } else if (budgetCents !== undefined && delta && delta > 0) {
+      details.push(
+        `Total landed cost of ${formatEur(plan.landedCostCents)} exceeds the ${formatEur(budgetCents)} commercial budget cap by ${formatEur(delta)}.`,
+      );
+    } else {
+      details.push(`Total landed cost of ${formatEur(plan.landedCostCents)} exceeds the commercial budget cap.`);
+    }
+  }
+
+  if (!plan.confirmed) {
+    const unconfirmedLines = plan.lines.filter((l) => l.supplierId !== 'A_MANUAL' && !l.confirmed);
+    if (unconfirmedLines.length > 0) {
+      const list = unconfirmedLines.map((l) => `${l.routeId} (${l.qtyT} t)`).join(', ');
+      details.push(
+        `Unconfirmed indicative allocation on ${list}: suppliers did not issue a firm route-bound confirmation for this split, and indicative quotes can never be approved.`,
+      );
+    } else {
+      details.push('Allocations are indicative only and lack firm route-bound supplier confirmation.');
+    }
+  }
+
+  if (plan.downtimeDays > 0) {
+    const daysText = plan.downtimeDayIndices.length > 0 ? ` (days ${plan.downtimeDayIndices.join(', ')})` : '';
+    const winner = state?.winningPlan;
+    const vsWinner =
+      winner && winner.planKey !== plan.planKey && winner.economicCostCents < plan.economicCostCents
+        ? ` — ${formatEur(plan.economicCostCents - winner.economicCostCents)} worse in total economic cost than ${winner.planKey} (${formatEur(winner.economicCostCents)}).`
+        : '.';
+    details.push(
+      `Causes ${plan.downtimeDays} day${plan.downtimeDays > 1 ? 's' : ''} of production downtime${daysText}, adding ${formatEur(plan.downtimeCostCents)} in outage cost (total economic cost ${formatEur(plan.economicCostCents)})${vsWinner}`,
+    );
+  }
+
+  if (expired) {
+    details.push('Backing supplier quote validity (15-minute TTL) has expired. Re-run recovery to obtain fresh firm quotes.');
+  }
+
+  if (candidate?.nonExecutableReason && !details.some((d) => d.includes(candidate.nonExecutableReason!))) {
+    details.push(candidate.nonExecutableReason);
+  }
+
+  if (details.length === 0) {
+    details.push(plan.explanationSummary ?? 'This plan is not part of the active confirmed decision set and is shown for read-only inspection.');
+  }
+
+  return { headline, details };
+}

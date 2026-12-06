@@ -5,6 +5,7 @@ import {
   formatTtl,
   formValuesFromRequest,
   netBenefitDisplay,
+  planRejectionDetails,
   planRejectionReason,
   toSourcingLaunchInput,
   transportLabel,
@@ -202,5 +203,38 @@ describe('#50 approvability & favorite confirmation', () => {
     expect(planRejectionReason({ state: baseState, plan: indicativeOutage.plan, candidate: null, canApprove: false, expired: false, committed: false })).toBe('Indicative only (not confirmed) · 3d production outage');
 
     expect(planRejectionReason({ state: { ...baseState, workflowState: 'REJECTED' }, plan: okCand.plan, candidate: okCand, canApprove: false, expired: false, committed: false })).toMatch(/Rejected by approver/i);
+  });
+
+  it('produces detailed drawer rejection bullets for non-approvable plans and null for approvable candidates', () => {
+    const okCand = cand();
+    const state = {
+      workflowState: 'AWAITING_APPROVAL' as const,
+      noFeasibleReason: null,
+      complianceByOfferId: {},
+      request: REQUEST,
+      winningPlan: okCand.plan,
+      decisionSet: { ...DS, decisionSetId: 'ds-1', runId: 'r-1', revision: 1, mode: 'RECOVERY' as const, recommendedCandidateId: okCand.candidateId, selectedCandidateId: okCand.candidateId, committedCandidateId: null, complianceSnapshotHash: DS.complianceSnapshotHash, favoriteSupplierIds: [], trustedOnly: false, candidates: [okCand], updatedAt: '2026-12-06T00:00:00Z' },
+    };
+    expect(planRejectionDetails({ state, plan: okCand.plan, candidate: okCand, nowMs: NOW })).toBeNull();
+
+    const fallback = cand({
+      executable: false,
+      plan: {
+        planKey: 'C2+D1_300_200',
+        confirmed: false,
+        downtimeDays: 3,
+        downtimeDayIndices: [2, 3, 4],
+        downtimeCostCents: 24_000_000,
+        economicCostCents: 59_600_000,
+        lines: [
+          { ...okCand.plan.lines[0]!, routeId: 'C2', qtyT: 300, confirmed: true },
+          { ...okCand.plan.lines[1]!, routeId: 'D1', qtyT: 200, confirmed: false },
+        ],
+      },
+    });
+    const detail = planRejectionDetails({ state, plan: fallback.plan, candidate: null, nowMs: NOW });
+    expect(detail).not.toBeNull();
+    expect(detail!.details.some((d) => d.includes('D1 (200 t)'))).toBe(true);
+    expect(detail!.details.some((d) => d.includes('3 days of production downtime'))).toBe(true);
   });
 });
