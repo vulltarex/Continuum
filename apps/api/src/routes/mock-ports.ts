@@ -53,6 +53,7 @@ import {
 } from '@carbonclear/shared';
 import { catalogMetadata, loadBuyerFixture, loadRegulatoryCatalog, loadRegulatoryReplayUpdates, loadSupplierProfiles } from '../db/seed.js';
 import { rerankDecisionSetForPreferences, TIMELINE_AUDIT_EVENT_TYPE } from '../db/repository.js';
+import { ASSISTANT_GREETING_ANSWER, ASSISTANT_OFF_TOPIC_ANSWER, classifyAssistantIntent } from '@carbonclear/agents';
 
 /**
  * Deterministic dev/fallback implementations of RecoveryWorkflowPort & ContextualAssistantPort.
@@ -1349,6 +1350,11 @@ const eur = (cents: number) => `€${(cents / 100).toLocaleString('en-US')}`;
 export function createMockContextualAssistant(now: () => Date = () => new Date()): ContextualAssistantPort {
   return {
     async ask({ request, state }: { request: AssistantAskRequest; state: CarbonClearUiState }): Promise<AssistantAskResponse> {
+      // Same scope guard as the live assistant: unrelated questions get a friendly redirect, never a state dump.
+      const intent = classifyAssistantIntent(request.question);
+      if (intent !== 'IN_SCOPE') {
+        return { answer: intent === 'GREETING' ? ASSISTANT_GREETING_ANSWER : ASSISTANT_OFF_TOPIC_ANSWER, citations: [], readOnly: true, mode: 'REPLAY', generatedAt: now().toISOString() };
+      }
       const q = request.question.toLowerCase();
       const citations: AssistantCitation[] = [];
       const winner = state.winningPlan;

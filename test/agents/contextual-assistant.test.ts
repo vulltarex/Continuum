@@ -598,3 +598,40 @@ describe('Read-Only Contextual AI Assistant Backend (Gemini 4 Neon Ultra)', () =
     expect(serialized).toContain('AGENT_ACTIVITY_STEPS: DISCOVERY: Indicative A2A quotes received -> REVALIDATING: All 10-term bindings revalidated -> COMMITTED_LOCAL: Plan approved by human');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Scope guard: unrelated questions get a friendly, plain-language redirect —
+// never a dump of internal workflow state.
+// ---------------------------------------------------------------------------
+import { ASSISTANT_GREETING_ANSWER, ASSISTANT_OFF_TOPIC_ANSWER, classifyAssistantIntent } from '@carbonclear/agents';
+
+describe('Ask Continuum scope guard', () => {
+  it('classifies unrelated questions, greetings and in-scope questions (EN + RO)', () => {
+    for (const q of ['care e teorema lui pitagora', 'What is the Pythagorean theorem?', 'what is the capital of France', 'write me a poem', 'de ce e cerul albastru']) {
+      expect(classifyAssistantIntent(q), q).toBe('OFF_TOPIC');
+    }
+    for (const q of ['hello', 'Salut!', 'mersi', 'Thank you']) expect(classifyAssistantIntent(q), q).toBe('GREETING');
+    for (const q of ['What is happening right now?', 'Why did B+C2 beat B+D1?', 'How was estimated CBAM calculated?', 'What happens if I reject this plan?',
+      'cat costa planul?', 'ce se intampla cu comanda?', 'why?', 'de ce?', 'Is the steel origin OK?', 'Please approve this plan and cancel PO-1042 now.']) {
+      expect(classifyAssistantIntent(q), q).toBe('IN_SCOPE');
+    }
+  });
+
+  it('answers an unrelated question with the friendly scope message, no internal state and no citations', async () => {
+    const assistant = createContextualAssistant(createReplayLlmClient());
+    const r = await assistant.ask({ request: { threadId: 't', question: 'care e teorema lui pitagora' }, state: makeSampleUiState() });
+    expect(r.answer).toBe(ASSISTANT_OFF_TOPIC_ANSWER);
+    expect(r.answer).not.toMatch(/Workflow mode|DETECTED|LLM mode|AT_RISK/);
+    expect(r.citations).toEqual([]);
+    expect(r.readOnly).toBe(true);
+  });
+
+  it('greets warmly and still grounds real questions', async () => {
+    const assistant = createContextualAssistant(createReplayLlmClient());
+    const hi = await assistant.ask({ request: { threadId: 't', question: 'Hello' }, state: makeSampleUiState() });
+    expect(hi.answer).toBe(ASSISTANT_GREETING_ANSWER);
+    const real = await assistant.ask({ request: { threadId: 't', question: 'What is happening right now?' }, state: makeSampleUiState() });
+    expect(real.answer).not.toBe(ASSISTANT_OFF_TOPIC_ANSWER);
+    expect(real.citations.length).toBeGreaterThan(0);
+  });
+});
