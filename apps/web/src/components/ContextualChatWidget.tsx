@@ -274,6 +274,23 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
     [focusedOfferId, focusedPlanKey, pending, threadId, turns],
   );
 
+  const lastTurnId = turns[turns.length - 1]?.id;
+  const suggestionChips = (
+    <div className="flex flex-col gap-1.5" aria-label="Suggested questions">
+      {STARTER_QUESTIONS.map((q) => (
+        <button
+          key={q}
+          type="button"
+          onClick={() => void ask(q)}
+          disabled={availability !== 'available' || pending}
+          className="rounded-lg border border-stone-200 px-3 py-1.5 text-left text-xs text-stone-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-500 disabled:opacity-50"
+        >
+          {q}
+        </button>
+      ))}
+    </div>
+  );
+
   const onInputKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -337,19 +354,7 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
             {turns.length === 0 && (
               <div>
                 <p className="mb-2 text-xs text-stone-600">Ask about the current run. Answers use only the data on this screen.</p>
-                <div className="flex flex-col gap-1.5">
-                  {STARTER_QUESTIONS.map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => void ask(q)}
-                      disabled={availability !== 'available'}
-                      className="rounded-lg border border-stone-200 px-3 py-1.5 text-left text-xs text-stone-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-500 disabled:opacity-50"
-                    >
-                      {q}
-                    </button>
-                  ))}
-                </div>
+                {suggestionChips}
               </div>
             )}
 
@@ -361,6 +366,7 @@ export function ContextualChatWidget({ threadId, focusedOfferId = null, focusedP
               ) : (
                 <div key={t.id} className="max-w-[92%]">
                   <AssistantMessageBody content={t.content} />
+                  {t.id === lastTurnId && !pending && (t.citations?.length ?? 0) === 0 && !t.unavailableFacts && <div className="mt-2">{suggestionChips}</div>}
                   {t.citations && t.citations.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-1" aria-label="Sources">
                       {t.citations.map((c) => {
