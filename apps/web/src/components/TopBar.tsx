@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Infinity, Radio } from 'lucide-react';
+import { ChevronDown, Infinity, Radio, X } from 'lucide-react';
 import type { CarbonClearUiState, DemoRole, DemoScenarioId } from '@carbonclear/shared';
 import { Badge } from './ui/primitives.js';
 import { money, words } from '../lib/format.js';
@@ -31,6 +31,25 @@ export function TopBar({ state, actorRole, onRoleChange, disabled, onScenario, o
     if (controls.current) controls.current.open = false;
     action();
   };
+  // Close the Q&A popover on an outside click/tap or Escape (standard menu behaviour).
+  useEffect(() => {
+    const close = (focusTrigger: boolean) => {
+      const el = controls.current;
+      if (!el?.open) return;
+      el.open = false;
+      if (focusTrigger) el.querySelector('summary')?.focus();
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (controls.current && !controls.current.contains(e.target as Node)) close(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') close(true); };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
   useEffect(() => {
     let mounted = true;
     const check = () => fetch('/api/health').then((r) => {
@@ -52,7 +71,7 @@ export function TopBar({ state, actorRole, onRoleChange, disabled, onScenario, o
       <option value="Achizitor">Achizitor (≤ {state ? money(state.request.achizitorApprovalLimitCents) : '…'})</option>
     </select></label>
     <details ref={controls} className="qa-controls"><summary role="button">Q&amp;A controls <ChevronDown size={13} /></summary><div className="qa-popover">
-      <p className="eyebrow">Scenario overrides · next run</p>
+      <div className="qa-popover-head"><p className="eyebrow">Scenario overrides · next run</p><button type="button" className="qa-close" aria-label="Close Q&amp;A controls" title="Close" onClick={() => { if (controls.current) { controls.current.open = false; controls.current.querySelector('summary')?.focus(); } }}><X size={13} /></button></div>
       <button disabled={disabled} onClick={() => act(() => onScenario({ budgetCents: 37000000 }))}>Budget €370k</button>
       <button disabled={disabled} onClick={() => act(() => onScenario({ peerBMaxT: 150 }))}>Peer B max 150 t</button>
       <button disabled={disabled || !state?.expiresAt} onClick={() => act(onExpire)}>Simulate Quote Expiry</button>

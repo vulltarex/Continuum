@@ -141,3 +141,9 @@
 .qa-section { margin-top: 12px; }
 .qa-scenario select { width: 100%; margin-top: 6px; font-size: 11px; }
 .qa-catalog { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: #73776e; }
+
+/* Q&A controls popover: header row with a close (✕) button */
+.qa-popover-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.qa-popover-head .eyebrow { margin: 0; }
+.qa-popover .qa-close { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 22px; height: 22px; margin: -4px -4px 0 0; padding: 0; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #73776e; }
+.qa-popover .qa-close:hover { border-color: #dcded8; background: #f6f7f4; color: #30322e; }
