@@ -68,10 +68,10 @@ function CitationIcon({ kind }: { kind: AssistantCitation['kind'] }) {
   return <FileText aria-hidden className={cls} />;
 }
 
-/** Renders inline **bold** and `code` spans safely as React nodes (never raw HTML). */
+/** Renders inline **bold**, *italic*, `code`, and safe [label](https://...) links as React nodes (never raw HTML). */
 function renderInlineMarkdown(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|(?<!\*)\*[^*\n]+\*(?!\*))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -93,6 +93,29 @@ function renderInlineMarkdown(text: string): ReactNode[] {
           {token.slice(1, -1)}
         </code>,
       );
+    } else if (token.startsWith('[')) {
+      const linkMatch = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(token);
+      if (linkMatch) {
+        nodes.push(
+          <a
+            key={key++}
+            href={linkMatch[2]}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
+          >
+            {linkMatch[1]}
+          </a>,
+        );
+      } else {
+        nodes.push(<Fragment key={key++}>{token}</Fragment>);
+      }
+    } else if (token.startsWith('*') && token.endsWith('*') && token.length > 2) {
+      nodes.push(
+        <em key={key++} className="italic text-stone-700">
+          {token.slice(1, -1)}
+        </em>,
+      );
     }
     lastIndex = match.index + token.length;
   }
@@ -103,17 +126,32 @@ function renderInlineMarkdown(text: string): ReactNode[] {
   return nodes;
 }
 
-/** Safe, dependency-free Markdown block renderer for assistant replies (paragraphs + bullet/numbered lists). */
+/** Safe, dependency-free Markdown block renderer for assistant replies (headings, paragraphs, lists, dividers). */
 function AssistantMessageBody({ content }: { content: string }) {
   const lines = content.replace(/\r\n/g, '\n').split('\n');
   const blocks: Array<
-    { kind: 'p'; lines: string[] } | { kind: 'ul'; items: string[] } | { kind: 'ol'; items: string[] }
+    | { kind: 'h'; text: string }
+    | { kind: 'hr' }
+    | { kind: 'p'; lines: string[] }
+    | { kind: 'ul'; items: string[] }
+    | { kind: 'ol'; items: string[] }
   > = [];
   let paragraphBreak = true;
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) {
+      paragraphBreak = true;
+      continue;
+    }
+    if (/^[-*_]{3,}$/.test(line)) {
+      blocks.push({ kind: 'hr' });
+      paragraphBreak = true;
+      continue;
+    }
+    const headingMatch = /^#{1,4}\s+(.+)$/.exec(line);
+    if (headingMatch) {
+      blocks.push({ kind: 'h', text: headingMatch[1]! });
       paragraphBreak = true;
       continue;
     }
@@ -142,6 +180,16 @@ function AssistantMessageBody({ content }: { content: string }) {
   return (
     <div className="space-y-1.5 rounded-2xl rounded-bl-sm bg-stone-100 px-3 py-2 text-xs leading-relaxed text-stone-900">
       {blocks.map((block, idx) => {
+        if (block.kind === 'hr') {
+          return <hr key={idx} className="my-1 border-stone-200" />;
+        }
+        if (block.kind === 'h') {
+          return (
+            <p key={idx} className="font-semibold text-stone-950">
+              {renderInlineMarkdown(block.text)}
+            </p>
+          );
+        }
         if (block.kind === 'ul') {
           return (
             <ul key={idx} className="list-disc space-y-1 pl-4">

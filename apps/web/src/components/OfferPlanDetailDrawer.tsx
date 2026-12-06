@@ -16,6 +16,7 @@ import {
   OFFER_REASON_LABELS,
   offerIsConfirmed,
   PLAN_REASON_LABELS,
+  planRejectionDetails,
   transportLabel,
 } from './offer-plan-format.js';
 
@@ -564,6 +565,7 @@ function PlanView({
   const showSavings = isWinner && state.negotiatedSavingsCents > 0;
   const maxStock = Math.max(1, ...plan.dailyTimeline.map((d) => d.startStockT));
   const candidate = state.decisionSet?.candidates.find((c) => c.planKey === plan.planKey) ?? null;
+  const rejection = planRejectionDetails({ state, plan, candidate, nowMs: Date.now() });
 
   return (
     <>
@@ -577,6 +579,19 @@ function PlanView({
         badge={<Badge tone={verdict.tone}>{verdict.label}</Badge>}
       />
       <div className="flex-1 overflow-y-auto">
+        {rejection && (
+          <div className="border-b border-rose-200 bg-rose-50 px-5 py-3.5 text-xs text-rose-900" role="status">
+            <p className="flex items-center gap-1.5 font-semibold text-rose-800">
+              <TriangleAlert aria-hidden className="h-3.5 w-3.5 shrink-0 text-rose-600" />
+              {rejection.headline}
+            </p>
+            <ul className="mt-1.5 space-y-1 pl-5 text-rose-800 list-disc">
+              {rejection.details.map((item, idx) => (
+                <li key={idx} className="leading-relaxed">{item}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <Section icon={<Scale aria-hidden className="h-3.5 w-3.5" />} title="Cost & continuity">
           <div className="grid grid-cols-2 gap-2">
             <Stat
