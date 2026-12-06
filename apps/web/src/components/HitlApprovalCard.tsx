@@ -2,7 +2,7 @@ import { Check, ShieldCheck, Star } from 'lucide-react';
 import type { CarbonClearUiState, DecisionCandidateDto, DemoRole, EvaluatedPlan, PendingInterruptDto } from '@carbonclear/shared';
 import { Badge } from './ui/primitives.js';
 import { money, ttl, useNow, words } from '../lib/format.js';
-import { CANDIDATE_AVAILABILITY_LABELS, COMPLIANCE_STATUS_LABELS, candidateAvailability, canApproveCandidate, canConfirmFavoriteAlternative } from './offer-plan-format.js';
+import { CANDIDATE_AVAILABILITY_LABELS, COMPLIANCE_STATUS_LABELS, candidateAvailability, canApproveCandidate, canConfirmFavoriteAlternative, planRejectionReason } from './offer-plan-format.js';
 
 export function HitlApprovalCard({ state, pendingInterrupt, actorRole, disabled, error, onDecision, candidate = null, inspectedPlan = null, isConfirming = false, onConfirmFavorite }: {
   state: CarbonClearUiState | null;
@@ -39,8 +39,19 @@ export function HitlApprovalCard({ state, pendingInterrupt, actorRole, disabled,
   const showsOtherPlan = !!(candidate || inspectedPlan) && plan?.planKey !== state?.winningPlan?.planKey;
   const planNetBenefit = showsOtherPlan ? (plan?.netBenefitVsBenchmarkCents ?? null) : (state?.netEconomicBenefitVsACents ?? null);
   const planNegotiatedSavings = showsOtherPlan && !plan?.lines.some((l) => l.supplierId === 'B') ? 0 : (state?.negotiatedSavingsCents ?? 0);
+  const rejectionReason = planRejectionReason({ state, plan, candidate, canApprove, expired, committed });
   return <section className={`panel approval-panel ${committed ? 'committed' : ''}`}>
-    <div className="panel-heading"><h2><ShieldCheck size={16} /> {committed ? 'Purchase orders created locally' : 'Human authorization'}</h2><Badge tone={committed ? 'good' : pending ? expired ? 'bad' : 'warn' : 'muted'}>{committed ? 'COMMITTED LOCAL' : pending ? expired ? 'QUOTE EXPIRED' : 'DECISION REQUIRED' : state ? words(state.workflowState) : 'LOADING'}</Badge></div>
+    <div className="panel-heading">
+      <div className="approval-heading-left">
+        <h2><ShieldCheck size={16} /> {committed ? 'Purchase orders created locally' : 'Human authorization'}</h2>
+        {rejectionReason && (
+          <span className="approval-rejection-box" role="status" title={rejectionReason}>
+            {rejectionReason}
+          </span>
+        )}
+      </div>
+      <Badge tone={committed ? 'good' : pending ? expired ? 'bad' : 'warn' : 'muted'}>{committed ? 'COMMITTED LOCAL' : pending ? expired ? 'QUOTE EXPIRED' : 'DECISION REQUIRED' : state ? words(state.workflowState) : 'LOADING'}</Badge>
+    </div>
     {plan ? <>
       {(candidate || inspectedPlan) && <div className="approval-candidate">
         <span><strong>{plan.isBenchmark ? 'Benchmark A' : plan.planKey}</strong>{candidate?.usesFavoriteSupplier && <Star size={11} aria-label="Uses a favorite supplier" />}</span>

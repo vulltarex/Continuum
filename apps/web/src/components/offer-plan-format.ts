@@ -1,4 +1,5 @@
 import type {
+  CarbonClearUiState,
   ComplianceStatus,
   DecisionCandidateDto,
   DecisionSetDto,
@@ -269,4 +270,89 @@ export function canConfirmFavoriteAlternative(
   if (!candidate || !decisionSet || decisionSet.status !== 'OPEN' || candidate.executable || candidate.plan.isBenchmark) return false;
   const usesFavorite = candidate.plan.lines.some((l) => favoriteSupplierIds.includes(l.supplierId));
   return usesFavorite && candidate.complianceStatus === 'PASS' && candidate.plan.withinBudget;
+}
+
+/**
+ * Short human-readable reason why the currently selected/displayed plan cannot be approved
+ * (or was rejected). Returns `null` when the plan is approvable or already committed.
+ */
+export function planRejectionReason(params: {
+  state: Pick<CarbonClearUiState, 'workflowState' | 'noFeasibleReason' | 'complianceByOfferId' | 'request'> | null;
+  plan: EvaluatedPlan | null | undefined;
+  candidate: DecisionCandidateDto | null | undefined;
+  canApprove: boolean;
+  expired: boolean;
+  committed: boolean;
+}): string | null {
+  const { state, plan, candidate, canApprove, expired, committed } = params;
+  if (committed) return null;
+  if (state?.workflowState === 'REJECTED') {
+    return 'Rejected by approver — no local POs created';
+  }
+  if (state?.workflowState === 'NO_FEASIBLE_PLAN') {
+    return state.noFeasibleReason ?? 'No feasible compliant plan fits budget and deadline';
+  }
+  if (!plan || canApprove) return null;
+
+  if (plan.isBenchmark) {
+    return 'Manual benchmark baseline — not an executable supplier plan';
+  }
+
+  // Check compliance status on candidate, plan, or backing offers
+  const complianceEntries = plan.lines
+    .map((line) => state?.complianceByOfferId?.[line.offerId])
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+  const blockedOffer = complianceEntries.find((entry) => entry.overallStatus === 'BLOCKED');
+  const effectiveCompliance = candidate?.complianceStatus ?? plan.complianceStatus ?? blockedOffer?.overallStatus;
+
+  if (effectiveCompliance === 'BLOCKED' || blockedOffer) {
+    const blockedCheck = blockedOffer?.checks.find((c) => c.status === 'BLOCKED');
+    const supplier = blockedOffer ? `Peer ${blockedOffer.supplierId}` : 'supplier';
+    const detail = blockedCheck?.reason ?? blockedOffer?.summary ?? 'trade or origin restriction';
+    const compact = detail.length > 72 ? `${detail.slice(0, 71)}…` : detail;
+    return `Blocked (${supplier}): ${compact}`;
+  }
+  if (effectiveCompliance && effectiveCompliance !== 'PASS') {
+    if (effectiveCompliance === 'STALE') return 'Compliance stale after regulatory update — re-check required';
+    const nonPass = complianceEntries.find((entry) => entry.overallStatus !== 'PASS');
+    if (nonPass && nonPass.missingEvidence.length > 0) {
+      return `Missing compliance evidence (Peer ${nonPass.supplierId}): ${nonPass.missingEvidence.join(', ')}`;
+    }
+    return `Compliance ${COMPLIANCE_STATUS_LABELS[effectiveCompliance].label.toLowerCase()} — cannot approve`;
+  }
+
+  if (!plan.withinBudget) {
+    const budgetCents = state?.request?.budgetCents;
+    const delta = budgetCents !== undefined ? plan.landedCostCents - budgetCents : null;
+    if (plan.reasonCodes?.includes('OVER_BUDGET_AFTER_CBAM')) {
+      return delta && delta > 0
+        ? `Over budget after CBAM (+${formatEur(delta)})`
+        : 'Over budget once estimated CBAM is added';
+    }
+    return delta && delta > 0
+      ? `Over commercial budget by ${formatEur(delta)}`
+      : 'Exceeds commercial budget';
+  }
+
+  if (expired) {
+    return 'Quote expired (15-min TTL) — re-run recovery for fresh terms';
+  }
+
+  if (candidate?.nonExecutableReason) {
+    return candidate.nonExecutableReason.length > 90
+      ? `${candidate.nonExecutableReason.slice(0, 89)}…`
+      : candidate.nonExecutableReason;
+  }
+
+  if (!plan.confirmed) {
+    return plan.downtimeDays > 0
+      ? `Indicative only (not confirmed) · ${plan.downtimeDays}d production outage`
+      : 'Indicative quote only — not confirmed by suppliers';
+  }
+
+  if (plan.downtimeDays > 0) {
+    return `Causes ${plan.downtimeDays}d production outage — superseded by zero-downtime plan`;
+  }
+
+  return 'Not part of the confirmed decision set — inspect only';
 }

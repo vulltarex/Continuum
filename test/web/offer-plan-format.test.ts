@@ -5,6 +5,7 @@ import {
   formatTtl,
   formValuesFromRequest,
   netBenefitDisplay,
+  planRejectionReason,
   toSourcingLaunchInput,
   transportLabel,
   validateSourcingForm,
@@ -179,5 +180,27 @@ describe('#50 approvability & favorite confirmation', () => {
     }
     expect(Object.keys(COMPLIANCE_STATUS_LABELS).sort()).toEqual(['BLOCKED', 'EVIDENCE_REQUESTED', 'PASS', 'REVIEW_REQUIRED', 'STALE', 'UNRESOLVED']);
     expect(Object.values(PLAN_CATEGORY_LABELS)).toEqual(['Recommended', 'Fastest recovery', 'Lowest purchase cost', 'Trusted alternative']);
+  });
+
+  it('produces concise rejection reasons for non-approvable/rejected plans and null for approvable ones', () => {
+    const baseState = {
+      workflowState: 'AWAITING_APPROVAL' as const,
+      noFeasibleReason: null,
+      complianceByOfferId: {},
+      request: REQUEST,
+    };
+    const okCand = cand();
+    expect(planRejectionReason({ state: baseState, plan: okCand.plan, candidate: okCand, canApprove: true, expired: false, committed: false })).toBeNull();
+
+    const blockedCand = cand({ executable: false, complianceStatus: 'BLOCKED' });
+    expect(planRejectionReason({ state: baseState, plan: blockedCand.plan, candidate: blockedCand, canApprove: false, expired: false, committed: false })).toMatch(/Blocked/i);
+
+    const overBudget = cand({ executable: false, plan: { withinBudget: false, landedCostCents: 38_300_000, reasonCodes: ['OVER_BUDGET_AFTER_CBAM'] } });
+    expect(planRejectionReason({ state: baseState, plan: overBudget.plan, candidate: overBudget, canApprove: false, expired: false, committed: false })).toContain('Over budget after CBAM (+€3,000)');
+
+    const indicativeOutage = cand({ executable: false, plan: { confirmed: false, downtimeDays: 3 } });
+    expect(planRejectionReason({ state: baseState, plan: indicativeOutage.plan, candidate: null, canApprove: false, expired: false, committed: false })).toBe('Indicative only (not confirmed) · 3d production outage');
+
+    expect(planRejectionReason({ state: { ...baseState, workflowState: 'REJECTED' }, plan: okCand.plan, candidate: okCand, canApprove: false, expired: false, committed: false })).toMatch(/Rejected by approver/i);
   });
 });
